@@ -1,0 +1,35 @@
+%%{init: {'securityLevel': 'strict'}}%%
+stateDiagram-v2
+    [*] --> Idle
+
+    Idle --> CheckingUpdate: User Check or Startup Auto-Check
+    CheckingUpdate --> Idle: Up To Date or Network Error
+    CheckingUpdate --> UpdateAvailable: Newer Upstream Tag Found
+
+    Idle --> Downloading: First Install (PINNED_TAG)
+    UpdateAvailable --> Downloading: User Triggers Update (latest)
+
+    Downloading --> VerifyingArchive: HTTPS Allowlist Download Complete (<= 512 MiB)
+    Downloading --> FailedCleanup: Network Error / Timeout / Cancelled
+
+    VerifyingArchive --> StagingExtract: SHA-256 Digest Verified
+    VerifyingArchive --> FailedCleanup: Digest Mismatch / Size Violation
+
+    StagingExtract --> ProcessGate: Plain Files Extracted (<= 2 GiB) & Version Confirmed
+    StagingExtract --> FailedCleanup: Zip-Slip / Symlink / Invalid Binary
+
+    ProcessGate --> SwappingRuntime: Zero Active Processes in browser/
+    ProcessGate --> RefusedInUse: Active Chromium Process Detected
+
+    SwappingRuntime --> Idle: browser/ Swapped & browser.previous/ Preserved
+    SwappingRuntime --> RestoreFailed: Compensating Swap Restore Failed
+
+    Idle --> RollbackGate: User Triggers Rollback
+    RollbackGate --> SwappingRollback: browser.previous/ Exists & Zero Active Processes
+    RollbackGate --> RefusedInUse: Active Chromium Process or No Previous Build
+    SwappingRollback --> Idle: browser/ and browser.previous/ Swapped
+    SwappingRollback --> RestoreFailed: Rollback Restore Failed
+
+    FailedCleanup --> Idle: Remove browser.staging/ & Temp Archive
+    RefusedInUse --> Idle: browser/ Left Untouched
+    RestoreFailed --> [*]

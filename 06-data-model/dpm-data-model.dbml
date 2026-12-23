@@ -1,0 +1,177 @@
+// DPM Arch — Conceptual Data Model (DBML)
+// Pure declarative specification — zero executable SQL or migrations.
+// Reflects the local-first JSON catalog, folder metadata, extension policy,
+// browser runtime state, redacted telemetry, and isolated profile-local secrets.
+
+Project dpm_arch {
+  database_type: 'Conceptual-JSON-Local-Store'
+  Note: 'Local-first Windows desktop storage architecture for Discord Profile Manager (DPM). Enforces strict separation between non-sensitive application catalogs and profile-local Autofill configuration.'
+}
+
+TablePartial audit_timestamps {
+  created_at varchar [not null, note: 'Canonical UTC ISO-8601 timestamp (YYYY-MM-DDTHH:MM:SSZ)']
+  updated_at varchar [note: 'Optional UTC ISO-8601 timestamp']
+}
+
+Table profile_catalog {
+  catalog_id varchar [pk, note: 'Singleton logical root: config/profiles.json']
+  version int [not null, default: 1, note: 'METADATA_VERSION = 1']
+  revision_sha256 varchar [note: 'Optimistic concurrency hash for STT reorder']
+
+  checks {
+    `version = 1`
+  }
+
+  Note: 'Versioned application-owned catalog. Schema validation forbids any key containing password, token, totp, cookie, session, credential, secret, proxy_username, or proxy_password.'
+}
+
+Table profile_record {
+  profile_id varchar [pk, note: 'Windows-safe unique identifier (e.g., profile_0001); case-insensitive unique']
+  catalog_id varchar [not null, ref: > profile_catalog.catalog_id]
+  stt int [not null, note: 'Stable 1-based display position (1..9999), compacted on deletion']
+  display_name varchar [not null, note: 'Non-empty human-readable profile name']
+  profile_directory varchar [not null, unique, note: 'Relative path strictly contained under profiles/ or data/ (no symlinks)']
+  folder_id varchar [ref: > folder_definition.id, note: 'Optional metadata-only folder reference; null when unassigned']
+  created_at varchar [not null, note: 'Canonical UTC ISO-8601 timestamp']
+  last_opened_at varchar [note: 'Canonical UTC ISO-8601 timestamp; updated only after 1.5s startup grace']
+  environment_preset varchar [not null, default: 'default', note: 'auto | desktop | windows_chromium | linux_chromium | android_chromium | custom | generated | mobile']
+  proxy_enabled boolean [not null, default: false]
+  proxy_scheme varchar [note: 'http | https | socks4 | socks5 (null when proxy_enabled = false)']
+  proxy_host varchar [note: 'Validated hostname, IPv4, or IPv6 literal without credentials']
+  proxy_port int [note: 'TCP port 1..65535']
+
+  checks {
+    `stt >= 1 AND stt <= 9999`
+    `proxy_port IS NULL OR (proxy_port >= 1 AND proxy_port <= 65535)`
+  }
+
+  Note: 'Primary profile metadata entity. Never contains passwords, tokens, or TOTP secrets.'
+}
+
+Table environment_config {
+  profile_id varchar [pk, ref: - profile_record.profile_id]
+  schema_version varchar [not null, default: 'product-environment-v1']
+  mode varchar [not null, note: 'Normalized preset mode']
+  locale varchar [note: 'Browser locale (e.g., en-US, vi-VN)']
+  language_order varchar [note: 'Accept-Language priority order']
+  timezone_iana varchar [note: 'Canonical IANA timezone mapped from Windows TZ key']
+  region varchar [note: 'Optional regional identifier']
+  user_agent varchar [note: 'Deterministic Chromium User-Agent string']
+  mobile_mode boolean [not null, default: false]
+  touch_mode boolean [not null, default: false]
+  window_size_policy varchar [not null, default: 'system', note: 'system | desktop | custom']
+  viewport_width int [note: 'Optional explicit window width']
+  viewport_height int [note: 'Optional explicit window height']
+
+  Note: 'Embedded JSON object inside profile_record.environment_config. Platform identity is decoupled from desktop window geometry.'
+}
+
+Table folder_definition {
+  id varchar [pk, note: 'Immutable identifier matching ^fld_[0-9a-f]{8}$']
+  name varchar [not null, unique, note: 'Normalized folder/label name (1..30 chars)']
+  color varchar [not null, note: 'Hex RGB color matching ^#[0-9A-Fa-f]{6}$']
+  display_order int [not null, note: '1-based display order (max 50 folders)']
+
+  checks {
+    `display_order >= 1 AND display_order <= 50`
+  }
+
+  Note: 'Persisted in config/folders.json (version = 1). Guarded by independent SHA-256 folders_revision.'
+}
+
+Table extension_policy {
+  policy_id varchar [pk, note: 'Singleton logical root: config/extensions.json']
+  version int [not null, default: 2, note: 'Schema version 2 (migrated from v1)']
+
+  checks {
+    `version = 2`
+  }
+}
+
+Table extension_entry {
+  name varchar [pk, note: 'Directory name under read-only extensions/ registry']
+  policy_id varchar [not null, ref: > extension_policy.policy_id]
+  tier varchar [not null, note: 'required | optional']
+  enabled boolean [not null, note: 'Required extensions are always enabled; optional extensions are opt-in']
+  manifest_version int [not null, default: 3]
+  derived_extension_id varchar [note: '32-char a..p Chromium ID derived from SHA-256 of manifest RSA public key']
+  auto_pin_eligible boolean [not null, note: 'True only for enabled optional extensions with a stable manifest key']
+
+  Note: 'Master sources are strictly read-only; staged copies are deployed into <profile_dir>/Unpacked Extensions/.'
+}
+
+Table profile_staged_extension {
+  profile_id varchar [not null, ref: > profile_record.profile_id]
+  extension_name varchar [not null, ref: > extension_entry.name]
+  staged_relative_path varchar [not null, note: 'Unpacked Extensions/<extension_name>']
+  pinned_in_preferences boolean [not null, default: false]
+
+  indexes {
+    (profile_id, extension_name) [pk]
+  }
+}
+
+Table local_autofill_config {
+  profile_id varchar [pk, ref: - profile_record.profile_id]
+  email varchar [note: 'Associated account email']
+  password_local_only varchar [note: 'SENSITIVE: Stored solely in profile-local Autofill config.js; forbidden in catalog/DTO/logs']
+  totp_secret_local_only varchar [note: 'SENSITIVE: Uppercase Base32 TOTP secret; local-only']
+  discord_token_local_only varchar [note: 'SENSITIVE: Validated pasted user token; local-only']
+
+  Note: 'STRICT ISOLATION BOUNDARY: Resides exclusively inside <profile_dir>/Unpacked Extensions/discord-autofill-extension/config.js. Never persisted in config/profiles.json and never returned over the desktop bridge.'
+}
+
+Table browser_runtime_state {
+  runtime_id varchar [pk, note: 'Singleton logical root: config/browser_runtime.json + browser/dpm-runtime.json']
+  auto_download boolean [not null, default: true]
+  pinned_tag varchar [not null, note: 'Baseline tested Ungoogled Chromium release tag']
+  installed_version varchar [note: 'Currently active browser/chrome.exe version']
+  previous_version varchar [note: 'Single-generation rollback version in browser.previous/']
+  last_checked_at varchar [note: 'UTC ISO-8601 timestamp of last GitHub release check']
+}
+
+Table ui_preferences {
+  preferences_id varchar [pk, note: 'Singleton logical root: config/ui_preferences.json']
+  theme varchar [not null, default: 'dark']
+  reduce_motion boolean [not null, default: false]
+  light_effects boolean [not null, default: true]
+  language varchar [not null, default: 'vi']
+}
+
+Table session_log_entry {
+  session_id varchar [not null, note: 'YYYYMMDD_HHMMSS_<6-hex> (max 30 retained sessions)']
+  seq int [not null, note: 'Monotonic sequence number within session']
+  ts_utc varchar [not null, note: 'Millisecond UTC ISO-8601 timestamp']
+  source varchar [not null, note: 'system | backend | frontend']
+  level varchar [not null, note: 'info | warn | error']
+  event varchar [not null, note: 'Event name (e.g., session_start, bridge.launch_profile)']
+  duration_ms float [note: 'Optional execution latency in milliseconds']
+  redacted_payload_json text [note: 'Strictly redacted JSON payload (max depth 8, max 50 items, max 1000 chars/string)']
+
+  indexes {
+    (session_id, seq) [pk]
+  }
+}
+
+TableGroup application_catalog {
+  profile_catalog
+  profile_record
+  environment_config
+  folder_definition
+}
+
+TableGroup runtime_and_policy {
+  extension_policy
+  extension_entry
+  profile_staged_extension
+  browser_runtime_state
+  ui_preferences
+}
+
+TableGroup isolated_secret_boundary {
+  local_autofill_config
+}
+
+TableGroup observability {
+  session_log_entry
+}

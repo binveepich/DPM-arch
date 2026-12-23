@@ -1,0 +1,698 @@
+openapi: 3.2.1
+info:
+  title: DPM Authoritative Desktop Bridge Contract
+  version: 1.0.0
+  summary: Declarative synchronous RPC/DTO contract between the WebView2 React UI and the Python ProductAPI facade.
+  description: |
+    This OpenAPI 3.2.1 specification models the logical synchronous operations exposed across
+    the in-process desktop bridge (`window.pywebview.api` <-> `ProductAPI`).
+    It is a pure interface contract with no live network server or executable stubs.
+
+    Bridge Invariants:
+    - All responses are sanitized through `_json_safe` sensitive-key stripping.
+    - Expected domain refusals (`ProfileManagerError` subclasses) return a structured `RefusalEnvelope`
+      (`ok: false`, `error.code`, `error.message`, optional `error.profile`) rather than unhandled exceptions.
+    - Transient account credentials and Discord user tokens are accepted only as write-only inputs
+      and are never returned in response DTOs.
+
+tags:
+  - name: Profiles
+    description: Profile catalog CRUD, STT display ordering, and status inspection.
+  - name: Folders
+    description: Metadata-only folder/label classification and independent revision checks.
+  - name: Launching
+    description: Isolated Chromium launch, batch jobs, graceful close, and Win32 window tiling.
+  - name: AccountsAndTokens
+    description: Transient account/token validation and batch import dispatch.
+  - name: ProxyAndEnvironment
+    description: Unauthenticated proxy parsing/checking and deterministic runtime environment presets.
+  - name: BrowserRuntime
+    description: Self-managed Ungoogled Chromium install, update, and rollback lifecycle.
+  - name: ExtensionsAndPreferences
+    description: Global extension policy, UI preferences, and session telemetry metadata.
+
+paths:
+  /bridge/catalog/initialize:
+    post:
+      tags: [Profiles]
+      operationId: initialize_catalog
+      summary: Initialize and migrate profile catalog schema at startup.
+      responses:
+        '200':
+          description: Catalog initialization result or domain refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CatalogInitResult'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/profiles/list:
+    post:
+      tags: [Profiles]
+      operationId: list_profiles
+      summary: List sanitized profile DTOs with optional search, sort, and status filter.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                search: { type: string, default: '' }
+                sort: { type: string, enum: [stt, name, status, last_opened], default: stt }
+                reverse: { type: boolean, default: false }
+                status: { type: [string, 'null'], enum: [running, stopped, null] }
+      responses:
+        '200':
+          description: List of sanitized profile DTOs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProfileDTO'
+
+  /bridge/profiles/create:
+    post:
+      tags: [Profiles]
+      operationId: create_profile
+      summary: Create an isolated profile with optional environment, proxy, folder, or transient account input.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProfileRequest'
+      responses:
+        '200':
+          description: Created profile DTO or refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ProfileDTO'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/profiles/reorder/begin:
+    post:
+      tags: [Profiles]
+      operationId: begin_reorder
+      summary: Acquire an optimistic concurrency base_revision token before reordering profile STT positions.
+      responses:
+        '200':
+          description: Current display order and SHA-256 base_revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ordered_ids, base_revision]
+                properties:
+                  ordered_ids:
+                    type: array
+                    items: { type: string }
+                  base_revision:
+                    type: string
+
+  /bridge/profiles/reorder/commit:
+    post:
+      tags: [Profiles]
+      operationId: reorder_profiles
+      summary: Commit a new 1..N STT ordering guarded by base_revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ordered_ids, base_revision]
+              properties:
+                ordered_ids:
+                  type: array
+                  items: { type: string }
+                base_revision:
+                  type: string
+      responses:
+        '200':
+          description: Updated order or stale-revision refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      updated: { type: boolean }
+                      revision: { type: string }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/profiles/delete:
+    post:
+      tags: [Profiles]
+      operationId: delete_profiles
+      summary: Delete one or more stopped profiles after explicit confirmation and compact remaining STT numbers.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile_ids, confirmed]
+              properties:
+                profile_ids:
+                  type: array
+                  items: { type: string }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: Deletion summary or profile_running refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      deleted: { type: integer }
+                      failed: { type: integer }
+                      remaining: { type: integer }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/folders/list:
+    post:
+      tags: [Folders]
+      operationId: list_folders
+      summary: List all metadata-only folders with their independent SHA-256 revision token.
+      responses:
+        '200':
+          description: Folder catalog snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folders, revision]
+                properties:
+                  folders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FolderDTO'
+                  revision:
+                    type: string
+
+  /bridge/folders/create:
+    post:
+      tags: [Folders]
+      operationId: create_folder
+      summary: Create a metadata-only folder/label (max 50 total).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, color]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 30 }
+                color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+                base_revision: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: Created folder or refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/FolderDTO'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/folders/assign-bulk:
+    post:
+      tags: [Folders]
+      operationId: bulk_set_profile_folder
+      summary: Assign or clear a folder_id across multiple profiles without moving directories on disk.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile_ids]
+              properties:
+                profile_ids:
+                  type: array
+                  items: { type: string }
+                folder_id:
+                  type: [string, 'null']
+                  pattern: '^fld_[0-9a-f]{8}$'
+                base_revision:
+                  type: [string, 'null']
+      responses:
+        '200':
+          description: Bulk assignment result or stale-revision refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      updated: { type: integer }
+                      revision: { type: string }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/launch/single:
+    post:
+      tags: [Launching]
+      operationId: launch_profile
+      summary: Stage extensions, launch isolated Chromium, verify 1.5s startup grace, and commit last_opened_at.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile_id]
+              properties:
+                profile_id: { type: string }
+      responses:
+        '200':
+          description: Launch outcome or chromium_launch_failed refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      started: { type: boolean }
+                      already_running: { type: boolean }
+                      profile: { $ref: '#/components/schemas/ProfileDTO' }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/launch/batch:
+    post:
+      tags: [Launching]
+      operationId: launch_batch
+      summary: Enqueue a cancellable background job to launch multiple profiles with optional delay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile_ids]
+              properties:
+                profile_ids:
+                  type: array
+                  items: { type: string }
+                delay:
+                  type: number
+                  minimum: 0
+                  default: 0
+      responses:
+        '200':
+          description: Background job identifier.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobIdResponse'
+
+  /bridge/windows/arrange:
+    post:
+      tags: [Launching]
+      operationId: arrange_open_windows
+      summary: Tile visible DPM-owned Chromium windows into a grid on the primary monitor work area after snapshotting prior placements.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                profile_ids:
+                  type: [array, 'null']
+                  items: { type: string }
+      responses:
+        '200':
+          description: Grid arrangement summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  arranged_count: { type: integer }
+                  rows: { type: integer }
+                  cols: { type: integer }
+                  clamped: { type: boolean }
+                  has_active_arrangement: { type: boolean }
+
+  /bridge/windows/close:
+    post:
+      tags: [Launching]
+      operationId: close_profiles
+      summary: Post graceful WM_CLOSE messages to visible Chromium windows for the specified profiles.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile_ids]
+              properties:
+                profile_ids:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: Graceful close summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  closed_count: { type: integer }
+                  already_closed_count: { type: integer }
+                  failed_count: { type: integer }
+
+  /bridge/tokens/validate:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: validate_token_bridge
+      summary: Validate a single transient Discord user token via HTTPS GET /users/@me without storing or returning the token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  writeOnly: true
+                  minLength: 20
+                  maxLength: 200
+      responses:
+        '200':
+          description: Sanitized identity validation result or refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TokenValidationDTO'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/tokens/import-batch:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: import_tokens_txt
+      summary: Enqueue a bounded-concurrency background batch token validation and profile creation job.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  writeOnly: true
+                folder_id:
+                  type: [string, 'null']
+      responses:
+        '200':
+          description: Background job identifier.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobIdResponse'
+
+  /bridge/proxy/check:
+    post:
+      tags: [ProxyAndEnvironment]
+      operationId: check_proxy
+      summary: Enqueue an asynchronous reachability check for an unauthenticated proxy endpoint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value: { type: string }
+                timeout: { type: integer, default: 8, minimum: 1, maximum: 60 }
+      responses:
+        '200':
+          description: Background job identifier or ProxyValidationError refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/JobIdResponse'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/browser-runtime/status:
+    post:
+      tags: [BrowserRuntime]
+      operationId: get_browser_runtime
+      summary: Retrieve current Ungoogled Chromium installation, pinned version, rollback slot, and active download status.
+      responses:
+        '200':
+          description: Browser runtime status snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserRuntimeDTO'
+
+  /bridge/browser-runtime/update:
+    post:
+      tags: [BrowserRuntime]
+      operationId: update_browser_runtime
+      summary: Enqueue a staged update of Ungoogled Chromium (refused if browser/ processes are active).
+      responses:
+        '200':
+          description: Background job identifier or refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/JobIdResponse'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/browser-runtime/rollback:
+    post:
+      tags: [BrowserRuntime]
+      operationId: rollback_browser_runtime
+      summary: Enqueue an offline swap back to browser.previous/ (refused if active processes exist or no previous build exists).
+      responses:
+        '200':
+          description: Background job identifier or refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/JobIdResponse'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/jobs/get:
+    post:
+      tags: [Launching]
+      operationId: get_job
+      summary: Poll sanitized progress and terminal outcome of a background job.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [job_id]
+              properties:
+                job_id: { type: string }
+      responses:
+        '200':
+          description: Sanitized background job snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobSnapshotDTO'
+
+  /bridge/extensions/policy:
+    post:
+      tags: [ExtensionsAndPreferences]
+      operationId: set_optional_extension_policy
+      summary: Enable or disable an optional unpacked extension in config/extensions.json (v2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [extension_name, enabled]
+              properties:
+                extension_name: { type: string }
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: Updated policy snapshot or refusal.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      updated: { type: boolean }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+components:
+  schemas:
+    RefusalEnvelope:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - error
+                - profile_running
+                - chromium_running
+                - chromium_launch_failed
+                - token_invalid
+                - token_bot
+                - token_duplicate
+                - token_error
+                - invalid_name
+                - invalid_color
+                - folder_refused
+            message:
+              type: string
+            profile:
+              type: [object, 'null']
+              properties:
+                profile_id: { type: string }
+                display_name: { type: string }
+
+    CatalogInitResult:
+      type: object
+      properties:
+        profiles: { type: integer }
+        initialized: { type: boolean }
+
+    ProfileDTO:
+      type: object
+      required:
+        - profile_id
+        - stt
+        - display_name
+        - profile_directory
+        - created_at
+        - environment_preset
+        - proxy_enabled
+        - status
+      properties:
+        profile_id: { type: string }
+        stt: { type: integer, minimum: 1, maximum: 9999 }
+        display_name: { type: string }
+        profile_directory: { type: string }
+        folder_id: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        last_opened_at: { type: [string, 'null'], format: date-time }
+        environment_preset:
+          type: string
+          enum:
+            - default
+            - auto
+            - desktop
+            - default_desktop
+            - windows_chromium
+            - linux_chromium
+            - android_chromium
+            - custom
+            - generated
+            - mobile
+        proxy_enabled: { type: boolean }
+        proxy_scheme: { type: [string, 'null'], enum: [http, https, socks4, socks5, null] }
+        proxy_host: { type: [string, 'null'] }
+        proxy_port: { type: [integer, 'null'], minimum: 1, maximum: 65535 }
+        status: { type: string, enum: [running, stopped] }
+
+    CreateProfileRequest:
+      type: object
+      properties:
+        name: { type: [string, 'null'] }
+        folder_id: { type: [string, 'null'] }
+        environment_preset: { type: string, default: default }
+        proxy_string: { type: [string, 'null'] }
+        account_input:
+          type: [string, object, 'null']
+          writeOnly: true
+          description: Transient email:password[:totp] input written only to profile-local Autofill config.js.
+
+    FolderDTO:
+      type: object
+      required: [id, name, color, order]
+      properties:
+        id: { type: string, pattern: '^fld_[0-9a-f]{8}$' }
+        name: { type: string, minLength: 1, maxLength: 30 }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        order: { type: integer, minimum: 1, maximum: 50 }
+
+    TokenValidationDTO:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [valid, dead, bot, error] }
+        email: { type: [string, 'null'] }
+        username: { type: [string, 'null'] }
+        id: { type: [string, 'null'] }
+        global_name: { type: [string, 'null'] }
+        reason:
+          type: [string, 'null']
+          enum:
+            - invalid_format
+            - malformed_input
+            - unauthorized
+            - forbidden
+            - bot_account
+            - missing_email
+            - unexpected_response
+            - rate_limited
+            - network_error
+            - timeout
+            - http_error
+            - cancelled
+            - internal_error
+            - null
+
+    BrowserRuntimeDTO:
+      type: object
+      required: [installed, auto_download, pinned_version]
+      properties:
+        installed: { type: boolean }
+        installed_version: { type: [string, 'null'] }
+        pinned_version: { type: string }
+        previous_version: { type: [string, 'null'] }
+        auto_download: { type: boolean }
+        browser_download_active: { type: boolean }
+
+    JobIdResponse:
+      type: object
+      required: [job_id]
+      properties:
+        job_id: { type: string }
+
+    JobSnapshotDTO:
+      type: object
+      required: [job_id, status, active]
+      properties:
+        job_id: { type: string }
+        label: { type: string }
+        status: { type: string, enum: [queued, running, completed, cancelled, failed] }
+        active: { type: boolean }
+        completed: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+        result:
+          type: [object, 'null']
+          description: Sanitized job outcome stripped of all sensitive keys except token_line_index.

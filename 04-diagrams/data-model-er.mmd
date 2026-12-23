@@ -1,0 +1,99 @@
+%%{init: {'securityLevel': 'strict'}}%%
+erDiagram
+    PROFILE_CATALOG ||--o{ PROFILE_RECORD : contains
+    FOLDER_DEFINITION ||--o{ PROFILE_RECORD : classifies
+    PROFILE_RECORD ||--o| ENVIRONMENT_CONFIG : configures
+    PROFILE_RECORD ||--o| PROXY_CONFIG : routes_through
+    PROFILE_RECORD ||--o| LOCAL_AUTOFILL_CONFIG : isolates_secrets_in
+    EXTENSION_POLICY ||--o{ EXTENSION_ENTRY : governs
+    PROFILE_RECORD }o--o{ EXTENSION_ENTRY : stages_enabled
+    BROWSER_RUNTIME_STATE ||--o| BROWSER_SLOT : tracks
+    SESSION_LOG_FILE ||--o{ SESSION_LOG_ENTRY : appends
+
+    PROFILE_CATALOG {
+        int version
+        string revision_sha256
+    }
+
+    PROFILE_RECORD {
+        string profile_id PK
+        int stt
+        string display_name
+        string profile_directory UK
+        string folder_id FK
+        string created_at_utc
+        string last_opened_at_utc
+        string environment_preset
+        boolean proxy_enabled
+    }
+
+    FOLDER_DEFINITION {
+        string id PK
+        string name UK
+        string color_hex
+        int display_order
+    }
+
+    ENVIRONMENT_CONFIG {
+        string schema_version
+        string preset
+        string locale
+        string timezone_iana
+        string user_agent
+        boolean mobile_mode
+        boolean touch_mode
+        string window_size_policy
+    }
+
+    PROXY_CONFIG {
+        boolean enabled
+        string scheme
+        string host
+        int port
+    }
+
+    LOCAL_AUTOFILL_CONFIG {
+        string profile_id PK
+        string email
+        string password_local_only
+        string totp_secret_local_only
+        string discord_token_local_only
+    }
+
+    EXTENSION_POLICY {
+        int version
+    }
+
+    EXTENSION_ENTRY {
+        string name PK
+        string tier
+        boolean enabled
+        string derived_extension_id
+    }
+
+    BROWSER_RUNTIME_STATE {
+        boolean auto_download
+        string installed_version
+        string pinned_version
+        string previous_version
+    }
+
+    BROWSER_SLOT {
+        string slot_name PK
+        string tag
+        string sha256_digest
+    }
+
+    SESSION_LOG_FILE {
+        string session_id PK
+        string filename
+    }
+
+    SESSION_LOG_ENTRY {
+        int seq
+        string ts_utc
+        string source
+        string level
+        string event
+        float duration_ms
+    }

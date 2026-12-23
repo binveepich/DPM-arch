@@ -1,0 +1,36 @@
+%%{init: {'securityLevel': 'strict'}}%%
+sequenceDiagram
+    autonumber
+    participant UI as React SPA (bridge.js)
+    participant API as ProductAPI
+    participant Prof as ProfileService
+    participant Ext as ExtensionService
+    participant Launch as ChromiumLauncher
+    participant OS as OS Process & Win32
+    participant Log as SessionLogManager
+
+    UI->>API: launch_profile(profile_id)
+    API->>Launch: launch_discord(profile_id)
+    Launch->>Launch: Verify browser/chrome.exe exists
+    Launch->>Prof: Acquire operation() & load launch context
+    Prof-->>Launch: profile_record, profile_data_dir, table_position
+    Launch->>Ext: Stage required + enabled optional extensions
+    Ext->>Ext: Validate master sources (no symlinks) & copy to Unpacked Extensions/
+    Ext->>Ext: Backup Preferences & pin eligible optional extension IDs
+    Ext-->>Launch: Validated staged extension paths
+    Launch->>Launch: build_command (user-data-dir, env, proxy, placement, extensions)
+    Launch->>OS: Spawn Chromium process (stderr -> rotated launch log)
+    loop Startup Grace Window (1.5s, poll 0.1s)
+        Launch->>OS: Poll process exit status
+    end
+    alt Process exited during startup
+        Launch->>Log: Record chromium_launch_failed (redacted stderr tail)
+        Launch-->>API: Raise ChromiumLaunchError
+        API-->>UI: {ok: false, error: {code: "chromium_launch_failed"}}
+    else Process survived startup grace
+        Launch->>Prof: Commit last_opened_at (UTC ISO-8601)
+        Launch->>OS: Apply bounded Win32 window placement correction
+        Launch->>Log: Record profile launch summary
+        Launch-->>API: Launch result DTO
+        API-->>UI: Sanitized launch confirmation DTO
+    end

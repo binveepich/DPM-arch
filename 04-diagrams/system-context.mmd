@@ -1,0 +1,24 @@
+%%{init: {'securityLevel': 'strict'}}%%
+flowchart TB
+    Operator["Desktop Operator (Windows)"]
+
+    subgraph DPM["Discord Profile Manager (Local Desktop System)"]
+        Shell["WebView2 Presentation Shell (React SPA)"]
+        Core["Authoritative Backend Core (ProductAPI + Domain Services)"]
+        Storage["Local Workspace Storage (config/, profiles/, logs/, browser/)"]
+        Shell <-->|"JSON-safe DTO Bridge + Refusal Envelopes"| Core
+        Core <-->|"Atomic JSON + checked_path + File Locks"| Storage
+    end
+
+    Chromium["Isolated Chromium Process Trees (0..N per-profile instances)"]
+    GitHub["Upstream Chromium Release Service (HTTPS Allowlist)"]
+    DiscordAPI["Discord Identity API (HTTPS GET /users/@me)"]
+    Proxy["Optional Unauthenticated Proxy Endpoint (HTTP/HTTPS/SOCKS4/SOCKS5)"]
+
+    Operator <-->|"UI Actions & Visual State"| Shell
+    Core -->|"Spawn, WM_CLOSE, Win32 Tiling"| Chromium
+    Core -.->|"Single-Pass Process Inspection"| Chromium
+    Core -->|"Release Check & Verified Archive Download"| GitHub
+    Core -->|"Transient User Token Validation"| DiscordAPI
+    Core -.->|"Async Reachability Check"| Proxy
+    Chromium -.->|"Optional --proxy-server Route"| Proxy
