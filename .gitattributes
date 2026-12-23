@@ -1,0 +1,23 @@
+# GitHub Linguist configuration for DPM-arch (PURE-ARCHITECTURE)
+# Ensures the repository Languages bar reflects only machine-readable
+# architecture, IDL, schema, and modeling specification formats.
+
+*.proto  linguist-detectable=true
+*.smithy linguist-detectable=true
+*.tsp    linguist-detectable=true
+*.avsc   linguist-detectable=true
+*.dbml   linguist-detectable=true
+*.d2     linguist-detectable=true
+*.dot    linguist-detectable=true
+*.puml   linguist-detectable=true
+*.dsl    linguist-detectable=true
+*.mmd    linguist-detectable=true
+*.yaml   linguist-detectable=true
+*.json   linguist-detectable=true
+*.toml   linguist-detectable=true
+*.adoc   linguist-detectable=true
+*.rst    linguist-detectable=true
+
+# Exclude general prose Markdown and LICENSE so IDL/schema/diagram formats stand out
+*.md     linguist-detectable=false
+LICENSE  linguist-detectable=false
