@@ -1,0 +1,157 @@
+asyncapi: 3.0.0
+info:
+  title: DPM Asynchronous Jobs, Startup Telemetry & Session Log Contract
+  version: 1.0.0
+  description: |
+    Declarative AsyncAPI 3.0.0 contract covering background job snapshots,
+    bounded startup gate warnings, and append-only redacted JSONL session logs.
+
+channels:
+  sessionLogStream:
+    address: logs/sessions/session_{sessionId}.jsonl
+    parameters:
+      sessionId:
+        description: UTC timestamp + 6-char hex session identifier (`YYYYMMDD_HHMMSS_<hex>`).
+    messages:
+      sessionStart: { $ref: '#/components/messages/SessionStartEvent' }
+      bridgeCallEvent: { $ref: '#/components/messages/BridgeCallEvent' }
+      frontendTelemetryEvent: { $ref: '#/components/messages/FrontendTelemetryEvent' }
+
+  backgroundJobProgress:
+    address: internal/jobs/{jobId}
+    parameters:
+      jobId:
+        description: Unique background job identifier.
+    messages:
+      jobProgressUpdate: { $ref: '#/components/messages/JobProgressMessage' }
+
+  startupDiagnostics:
+    address: internal/startup/{taskId}
+    parameters:
+      taskId:
+        enum: [bridge, catalog, profiles, preferences, runtime, about]
+    messages:
+      startupWarning: { $ref: '#/components/messages/StartupWarningMessage' }
+
+operations:
+  emitSessionStart:
+    action: send
+    channel: { $ref: '#/channels/sessionLogStream' }
+    messages: [{ $ref: '#/channels/sessionLogStream/messages/sessionStart' }]
+
+  emitBridgeTelemetry:
+    action: send
+    channel: { $ref: '#/channels/sessionLogStream' }
+    messages: [{ $ref: '#/channels/sessionLogStream/messages/bridgeCallEvent' }]
+
+  receiveFrontendTelemetry:
+    action: receive
+    channel: { $ref: '#/channels/sessionLogStream' }
+    messages: [{ $ref: '#/channels/sessionLogStream/messages/frontendTelemetryEvent' }]
+
+  publishJobProgress:
+    action: send
+    channel: { $ref: '#/channels/backgroundJobProgress' }
+    messages: [{ $ref: '#/channels/backgroundJobProgress/messages/jobProgressUpdate' }]
+
+  reportStartupWarning:
+    action: receive
+    channel: { $ref: '#/channels/startupDiagnostics' }
+    messages: [{ $ref: '#/channels/startupDiagnostics/messages/startupWarning' }]
+
+components:
+  messages:
+    SessionStartEvent:
+      name: SessionStartEvent
+      contentType: application/json
+      payload:
+        type: object
+        required: [seq, ts, source, level, event, data]
+        properties:
+          seq: { type: integer, minimum: 1 }
+          ts: { type: string, format: date-time }
+          source: { type: string, const: system }
+          level: { type: string, const: info }
+          event: { type: string, const: session_start }
+          data:
+            type: object
+            properties:
+              mode: { type: string, enum: [gui, no-gui] }
+              python_version: { type: string }
+              os: { type: string }
+              profile_count: { type: integer, minimum: 0 }
+              chromium:
+                type: object
+                properties:
+                  available: { type: boolean }
+                  installed_version: { type: [string, 'null'] }
+                  pinned_version: { type: string }
+                  pinned_tag: { type: string }
+              extensions:
+                type: object
+                properties:
+                  required: { type: array, items: { type: string } }
+                  optional_enabled: { type: array, items: { type: string } }
+                  optional_disabled: { type: array, items: { type: string } }
+                  quarantined_count: { type: integer, minimum: 0 }
+
+    BridgeCallEvent:
+      name: BridgeCallEvent
+      contentType: application/json
+      payload:
+        type: object
+        required: [seq, ts, source, level, event, duration_ms, data]
+        properties:
+          seq: { type: integer, minimum: 1 }
+          ts: { type: string, format: date-time }
+          source: { type: string, const: backend }
+          level: { type: string, enum: [info, warn, error] }
+          event: { type: string, pattern: '^bridge\.[a-z0-9_]+$' }
+          duration_ms: { type: number, minimum: 0 }
+          data:
+            type: object
+            properties:
+              ok: { type: boolean }
+              code: { type: [string, 'null'] }
+              message: { type: [string, 'null'], maxLength: 240 }
+              profile_id: { type: [string, 'null'] }
+
+    FrontendTelemetryEvent:
+      name: FrontendTelemetryEvent
+      contentType: application/json
+      payload:
+        type: object
+        required: [source, level, event]
+        properties:
+          source: { type: string, const: frontend }
+          level: { type: string, enum: [info, warn, error] }
+          event: { type: string }
+          duration_ms: { type: [number, 'null'] }
+          data: { type: object }
+
+    JobProgressMessage:
+      name: JobProgressMessage
+      contentType: application/json
+      payload:
+        type: object
+        required: [job_id, job_type, status, completed, total]
+        properties:
+          job_id: { type: string }
+          job_type:
+            type: string
+            enum: [launch_batch, import_accounts_txt, import_tokens_txt, check_proxy, install_browser_runtime, update_browser_runtime, rollback_browser_runtime]
+          status: { type: string, enum: [queued, running, completed, cancelled, failed] }
+          stage: { type: [string, 'null'] }
+          completed: { type: integer, minimum: 0 }
+          total: { type: integer, minimum: 0 }
+          cancelled: { type: boolean }
+
+    StartupWarningMessage:
+      name: StartupWarningMessage
+      contentType: application/json
+      payload:
+        type: object
+        required: [task_id, message]
+        properties:
+          task_id: { type: string, enum: [bridge, catalog, profiles, preferences, runtime, about] }
+          message: { type: string, maxLength: 240 }

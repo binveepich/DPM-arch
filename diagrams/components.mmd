@@ -1,0 +1,49 @@
+%%{init: {'securityLevel': 'strict'}}%%
+flowchart LR
+    subgraph UI["desktop/"]
+        SPA["React SPA (StartupGate, ProfileTable, Dialogs, Settings)"]
+        BridgeClient["bridge.js (ProfileActionError + Latency Telemetry)"]
+        SPA --> BridgeClient
+    end
+
+    subgraph API["core/bridge"]
+        ProductAPI["ProductAPI (_bridge_refusals + _json_safe)"]
+        JobMgr["JobManager (Background Threads + Cooperative Cancel)"]
+        ProductAPI --> JobMgr
+    end
+
+    subgraph Domain["core/"]
+        ProfileSvc["profiles — CRUD, STT & Reorder"]
+        FolderSvc["folders — Labels & SHA-256 Revision"]
+        AccountSvc["accounts — Autofill & Token Validation"]
+        ExtSvc["extensions — Staging & Preferences Pinning"]
+        EnvProxy["environment & proxy — Presets & Endpoints"]
+        Launcher["launcher & windows — Spawn, Inspect & Tiling"]
+        RuntimeSvc["runtime — Install, Update & Rollback"]
+    end
+
+    subgraph Persistence["core/storage & telemetry"]
+        Coordinator["CatalogWriteCoordinator + OperationLock"]
+        Stores["Catalog, Folder, Extension Policy & Legacy Stores"]
+        PathGuard["checked_path + ensure_tree_has_no_links"]
+        SessionLog["SessionLogManager (Redacted JSONL, Max 30)"]
+    end
+
+    BridgeClient <-->|"window.pywebview.api"| ProductAPI
+    ProductAPI --> ProfileSvc
+    ProductAPI --> FolderSvc
+    ProductAPI --> AccountSvc
+    ProductAPI --> ExtSvc
+    ProductAPI --> EnvProxy
+    ProductAPI --> Launcher
+    ProductAPI --> RuntimeSvc
+    ProductAPI --> SessionLog
+
+    ProfileSvc --> Coordinator
+    FolderSvc --> Coordinator
+    Coordinator --> Stores
+    Stores --> PathGuard
+    ExtSvc --> PathGuard
+    AccountSvc --> PathGuard
+    Launcher --> PathGuard
+    Launcher --> SessionLog

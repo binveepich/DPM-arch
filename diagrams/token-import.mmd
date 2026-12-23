@@ -1,0 +1,43 @@
+%%{init: {'securityLevel': 'strict'}}%%
+sequenceDiagram
+    autonumber
+    participant UI as TokenImportDialog
+    participant API as core/bridge
+    participant Jobs as JobManager
+    participant Tok as core/accounts
+    participant Discord as Discord Identity API
+    participant Cat as core/storage
+
+    UI->>API: import_tokens_txt(raw_text, folder_id)
+    API->>Jobs: Enqueue background batch job
+    Jobs-->>API: job_id
+    API-->>UI: job_id
+
+    loop For each line (bounded ThreadPoolExecutor 5..16)
+        Jobs->>Tok: clean_token(line)
+        alt Fails local hygiene (length/placeholder/whitespace)
+            Tok-->>Jobs: {status: "dead", reason: "invalid_format"}
+        else Passes local hygiene
+            Tok->>Discord: HTTPS GET /users/@me (raw Authorization, Chrome UA, 10s)
+            alt HTTP 200 User Account
+                Discord-->>Tok: User JSON (<= 64 KiB)
+                Tok-->>Jobs: {status: "valid", email, username, id, global_name}
+            else HTTP 429 Rate Limited
+                Discord-->>Tok: Retry-After (capped at 30s)
+                Tok-->>Jobs: {status: "error", reason: "rate_limited"}
+            else Bot / 401 / 403 / Transport Failure
+                Tok-->>Jobs: Fixed reason code (zero raw exception or token text)
+            end
+        end
+    end
+
+    Jobs->>Cat: Acquire CatalogWriteCoordinator.mutation()
+    loop For each valid non-duplicate token
+        Jobs->>Tok: Stage profile-local Autofill config.js
+        Jobs->>Cat: Append non-sensitive ProfileRecord
+    end
+    Jobs->>Cat: Atomic commit config/profiles.json
+
+    UI->>API: get_job(job_id)
+    API->>API: _json_safe sanitize report (exempt token_line_index only)
+    API-->>UI: Redacted batch report (zero token values)

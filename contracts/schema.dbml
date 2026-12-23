@@ -1,0 +1,159 @@
+// DPM — Conceptual Data Model (DBML)
+// Pure declarative schema — zero SQL migrations or executable code.
+
+Project dpm {
+  database_type: 'Conceptual-JSON-Local-Store'
+  Note: 'Local-first Windows desktop storage separating non-sensitive application catalogs from profile-local Autofill configuration.'
+}
+
+Table profile_catalog {
+  catalog_id varchar [pk, note: 'Singleton logical store: config/profiles.json']
+  version int [not null, default: 1]
+  revision_sha256 varchar [note: 'Optimistic concurrency hash for STT reorder']
+
+  checks {
+    `version = 1`
+  }
+}
+
+Table profile_record {
+  profile_id varchar [pk, note: 'Windows-safe ID, case-insensitive unique (e.g., profile_0001)']
+  catalog_id varchar [not null, ref: > profile_catalog.catalog_id]
+  stt int [not null, note: 'Stable 1-based position (1..9999), compacted on deletion']
+  display_name varchar [not null]
+  profile_directory varchar [not null, unique, note: 'Relative path under profiles/ or data/']
+  folder_id varchar [ref: > folder_definition.id, note: 'Metadata-only folder assignment']
+  created_at varchar [not null, note: 'UTC ISO-8601']
+  last_opened_at varchar [note: 'UTC ISO-8601; updated after 1.5s startup grace']
+  environment_preset varchar [not null, default: 'default']
+  proxy_enabled boolean [not null, default: false]
+  proxy_scheme varchar [note: 'http | https | socks4 | socks5']
+  proxy_host varchar [note: 'Hostname, IPv4, or IPv6 literal without credentials']
+  proxy_port int [note: 'TCP port 1..65535']
+
+  checks {
+    `stt >= 1 AND stt <= 9999`
+    `proxy_port IS NULL OR (proxy_port >= 1 AND proxy_port <= 65535)`
+  }
+}
+
+Table environment_config {
+  profile_id varchar [pk, ref: - profile_record.profile_id]
+  schema_version varchar [not null, default: 'product-environment-v1']
+  mode varchar [not null]
+  locale varchar
+  language_order varchar
+  timezone_iana varchar
+  region varchar
+  user_agent varchar
+  mobile_mode boolean [not null, default: false]
+  touch_mode boolean [not null, default: false]
+  window_size_policy varchar [not null, default: 'system']
+  viewport_width int
+  viewport_height int
+}
+
+Table folder_definition {
+  id varchar [pk, note: 'Immutable fld_<8-hex>']
+  name varchar [not null, unique, note: '1..30 chars normalized']
+  color varchar [not null, note: '#RRGGBB hex']
+  display_order int [not null, note: '1..50']
+
+  checks {
+    `display_order >= 1 AND display_order <= 50`
+  }
+}
+
+Table extension_policy {
+  policy_id varchar [pk, note: 'Singleton logical store: config/extensions.json']
+  version int [not null, default: 2]
+
+  checks {
+    `version = 2`
+  }
+}
+
+Table extension_entry {
+  name varchar [pk]
+  policy_id varchar [not null, ref: > extension_policy.policy_id]
+  tier varchar [not null, note: 'required | optional']
+  enabled boolean [not null]
+  manifest_version int [not null, default: 3]
+  derived_extension_id varchar [note: '32-char a..p ID from manifest RSA public key SHA-256']
+  auto_pin_eligible boolean [not null]
+}
+
+Table profile_staged_extension {
+  profile_id varchar [not null, ref: > profile_record.profile_id]
+  extension_name varchar [not null, ref: > extension_entry.name]
+  staged_relative_path varchar [not null]
+  pinned_in_preferences boolean [not null, default: false]
+
+  indexes {
+    (profile_id, extension_name) [pk]
+  }
+}
+
+Table local_autofill_config {
+  profile_id varchar [pk, ref: - profile_record.profile_id]
+  email varchar
+  password_local_only varchar [note: 'Local-only in profile Autofill config.js']
+  totp_secret_local_only varchar [note: 'Local-only Base32 TOTP secret']
+  discord_token_local_only varchar [note: 'Local-only pasted user token']
+  token_attempt_id varchar [note: 'Prevents repeated injection loops on rejected tokens']
+}
+
+Table browser_runtime_state {
+  runtime_id varchar [pk, note: 'config/browser_runtime.json + browser/dpm-runtime.json']
+  auto_download boolean [not null, default: true]
+  pinned_tag varchar [not null]
+  installed_version varchar
+  previous_version varchar
+  last_checked_at varchar
+}
+
+Table ui_preferences {
+  preferences_id varchar [pk, note: 'config/ui_preferences.json']
+  theme varchar [not null, default: 'dark']
+  reduce_motion boolean [not null, default: false]
+  light_effects boolean [not null, default: false]
+  visible_columns_json varchar
+}
+
+Table session_log_entry {
+  session_id varchar [not null, note: 'Max 30 retained sessions']
+  seq int [not null]
+  ts_utc varchar [not null]
+  source varchar [not null, note: 'system | backend | frontend']
+  level varchar [not null, note: 'info | warn | error']
+  event varchar [not null]
+  duration_ms float
+  redacted_payload_json text
+
+  indexes {
+    (session_id, seq) [pk]
+  }
+}
+
+TableGroup application_catalog {
+  profile_catalog
+  profile_record
+  environment_config
+  folder_definition
+}
+
+TableGroup runtime_and_policy {
+  extension_policy
+  extension_entry
+  profile_staged_extension
+  browser_runtime_state
+  ui_preferences
+}
+
+TableGroup isolated_secret_boundary {
+  local_autofill_config
+}
+
+TableGroup observability {
+  session_log_entry
+}
