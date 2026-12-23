@@ -1,0 +1,46 @@
+@startuml DPM_Runtime_Swap
+' Pure SANDBOX-safe PlantUML state diagram.
+' Pure static UML state model; no preprocessor macros, scripts, or remote includes.
+
+title DPM Browser Runtime Atomic Swap & Single-Generation Rollback
+
+[*] --> Idle
+
+Idle --> Checking : Startup auto-check or user check
+Checking --> Idle : Up to date / network error
+Checking --> UpdateAvailable : Newer upstream release tag
+
+Idle --> Downloading : First install (PINNED_TAG)
+UpdateAvailable --> Downloading : User update (latest)
+
+state Downloading {
+    [*] --> FetchMetadata
+    FetchMetadata --> StreamZip : HTTPS allowlist verified
+    StreamZip --> AbortTemp : Timeout / cancel / > 512 MiB
+}
+
+Downloading --> Verifying : Archive downloaded
+Downloading --> Idle : Clean temp archive
+
+Verifying --> Extracting : SHA-256 matches published digest
+Verifying --> Idle : Digest mismatch (delete archive)
+
+Extracting --> ProcessGate : Plain files extracted (<= 2 GiB)\nchrome.exe version verified
+Extracting --> Idle : Zip-slip / symlink rejected\n(delete browser.staging/)
+
+ProcessGate --> RefusedInUse : Active PID running from browser/
+RefusedInUse --> Idle : Leave browser/ untouched
+
+ProcessGate --> AtomicSwap : Zero active browser/ PIDs
+AtomicSwap --> Idle : browser.previous/ -> browser.older/\nbrowser/ -> browser.previous/\nbrowser.staging/ -> browser/\n(prune browser.older/)
+AtomicSwap --> RestoreFailed : Compensating restore failed
+
+Idle --> RollbackCheck : User requests rollback
+RollbackCheck --> RefusedInUse : No browser.previous/ or active PID
+RollbackCheck --> AtomicRollback : Safe to swap
+AtomicRollback --> Idle : Swap browser/ <-> browser.previous/\nvia browser.rollback/
+AtomicRollback --> RestoreFailed : Restore failed
+
+RestoreFailed --> [*]
+
+@enduml

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dpm-arch.local/schemas/browser-runtime.schema.json",
+  "title": "DPM Browser Runtime Settings & Slot Marker",
+  "description": "Declarative contract for config/browser_runtime.json and browser/dpm-runtime.json.",
+  "oneOf": [
+    {
+      "title": "Auto-Download Policy (config/browser_runtime.json)",
+      "type": "object",
+      "required": ["auto_download"],
+      "additionalProperties": false,
+      "properties": {
+        "auto_download": { "type": "boolean", "default": true }
+      }
+    },
+    {
+      "title": "Installed Slot Marker (browser/dpm-runtime.json)",
+      "type": "object",
+      "required": ["tag", "version"],
+      "properties": {
+        "tag": { "type": "string", "pattern": "^\\d+(\\.\\d+)+(-\\d+(\\.\\d+)*)?$" },
+        "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)+$" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "installed_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  ]
+}

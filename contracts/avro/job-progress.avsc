@@ -1,0 +1,38 @@
+{
+  "type": "record",
+  "name": "JobProgressEvent",
+  "namespace": "dpm.jobs.v1",
+  "doc": "Background job progress snapshot schema (compatibility mode: FULL). Produced by JobManager off the desktop UI thread.",
+  "fields": [
+    { "name": "job_id", "type": "string" },
+    {
+      "name": "job_type",
+      "type": {
+        "type": "enum",
+        "name": "JobType",
+        "symbols": [
+          "launch_batch",
+          "import_accounts_txt",
+          "import_tokens_txt",
+          "check_proxy",
+          "install_browser_runtime",
+          "update_browser_runtime",
+          "rollback_browser_runtime"
+        ]
+      }
+    },
+    {
+      "name": "status",
+      "type": {
+        "type": "enum",
+        "name": "JobState",
+        "symbols": ["queued", "running", "completed", "cancelled", "failed"]
+      }
+    },
+    { "name": "active", "type": "boolean" },
+    { "name": "stage", "type": ["null", "string"], "default": null },
+    { "name": "completed", "type": "int", "default": 0 },
+    { "name": "total", "type": "int", "default": 0 },
+    { "name": "cancelled", "type": "boolean", "default": false }
+  ]
+}

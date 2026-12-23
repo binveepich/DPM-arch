@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dpm-arch.local/schemas/ui-preferences.schema.json",
+  "title": "DPM UI Preferences",
+  "description": "Declarative contract for config/ui_preferences.json and localStorage cache (dpm.ui-preferences.v1).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "theme": { "type": "string", "enum": ["light", "dark"], "default": "dark" },
+    "reduce_motion": { "type": "boolean", "default": false },
+    "reduce_motion_explicit": { "type": ["boolean", "null"], "default": null },
+    "light_effects": { "type": "boolean", "default": false },
+    "visible_columns": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "enum": ["account", "environment", "last_opened"] },
+      "default": ["account", "environment", "last_opened"]
+    }
+  }
+}

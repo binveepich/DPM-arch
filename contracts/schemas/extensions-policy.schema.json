@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dpm-arch.local/schemas/extensions-policy.schema.json",
+  "title": "DPM Global Extension Enablement Policy (v2)",
+  "description": "Declarative contract for config/extensions.json. enabled_extensions and disabled_extensions must be disjoint case-insensitively.",
+  "type": "object",
+  "required": ["version", "enabled_extensions", "disabled_extensions"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 2 },
+    "enabled_extensions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/extensionDirName" }
+    },
+    "disabled_extensions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/extensionDirName" }
+    }
+  },
+  "$defs": {
+    "extensionDirName": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\.{1,2}$)[^<>:\"/\\\\|?*\\x00-\\x1F]+$"
+    }
+  }
+}

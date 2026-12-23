@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dpm-arch.local/schemas/folders.schema.json",
+  "title": "DPM Folder / Label Catalog (v1)",
+  "description": "Declarative contract for config/folders.json. Metadata-only grouping guarded by independent SHA-256 folders_revision.",
+  "type": "object",
+  "required": ["version", "folders"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "folders": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "color", "order"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^fld_[0-9a-f]{8}$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 30 },
+          "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+          "order": { "type": "integer", "minimum": 1, "maximum": 50 }
+        }
+      }
+    }
+  }
+}

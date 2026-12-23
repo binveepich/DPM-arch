@@ -1,0 +1,194 @@
+# DPM Pure-Architecture Machine-Readable Specification Manifest
+# Format: Declarative TOML (zero executable scripts, zero build backend)
+# Purpose: Single authoritative index of limits, invariants, timeouts, lock tiers,
+#          schema versions, host allowlists, and specification artifacts.
+
+[specification]
+name = "DPM-arch"
+system = "Discord Profile Manager (DPM)"
+track = "PURE-ARCHITECTURE"
+standards = [
+  "ISO/IEC/IEEE 29148:2018",
+  "ISO/IEC/IEEE 42010:2022",
+  "arc42",
+  "MADR 4.0.0",
+  "OpenAPI 3.2.1",
+  "AsyncAPI 3.0.0",
+  "JSON Schema Draft 2020-12",
+  "Protobuf Edition 2024",
+  "Smithy 2.0",
+  "TypeSpec",
+  "Apache Avro 1.12",
+  "DBML",
+  "Structurizr DSL",
+  "D2",
+  "Graphviz DOT",
+  "PlantUML SANDBOX",
+  "Mermaid strict",
+]
+zero_code = true
+zero_secrets = true
+zero_runbooks = true
+
+[platform]
+primary_os = "Windows 10/11 x64"
+ui_shell = "Microsoft Edge WebView2 (pywebview)"
+asset_serving = "loopback_http"
+forbid_file_url_modules = true
+window_aspect_ratio = "16:9"
+window_min_width_px = 1312
+window_min_height_px = 738
+window_default_width_px = 1600
+window_default_height_px = 900
+dwm_max_inset_px = 32
+
+[catalog]
+schema_version = 1
+max_displayed_profiles = 9999
+profile_id_pattern = "^profile_(\\d+)$"
+allowed_profile_roots = ["profiles", "data"]
+timestamp_format = "YYYY-MM-DDTHH:MM:SSZ"
+legacy_millisecond_threshold = 1e11
+atomic_replace_max_attempts = 5
+atomic_replace_base_delay_ms = 20
+forbidden_key_fragments = [
+  "password",
+  "token",
+  "totp",
+  "cookie",
+  "session",
+  "credential",
+  "secret",
+]
+removed_legacy_keys = ["proxy_username", "proxy_password"]
+
+[folders]
+schema_version = 1
+max_folders = 50
+id_pattern = "^fld_[0-9a-f]{8}$"
+color_pattern = "^#[0-9A-Fa-f]{6}$"
+name_min_length = 1
+name_max_length = 30
+backup_keep = 10
+revision_hash = "sha256"
+independent_of_profile_stt = true
+
+[concurrency]
+lock_layers = ["process_mutation_rlock", "process_write_rlock", "cross_process_os_file_lock"]
+windows_lock_primitive = "msvcrt.locking (LK_NBLCK)"
+posix_lock_primitive = "fcntl.flock (LOCK_EX | LOCK_NB)"
+optimistic_byte_check = true
+stale_write_policy = "fail_closed_preserve_disk"
+
+[launcher]
+startup_grace_seconds = 1.5
+startup_poll_seconds = 0.1
+launch_log_keep = 20
+failure_log_max_bytes = 524288
+stderr_tail_bytes = 4096
+process_parent_fallback_max_hops = 10
+fixed_flags = [
+  "--new-window",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--disable-sync",
+  "--process-per-site",
+]
+target_url = "https://discord.com/app"
+
+[proxy]
+allowed_schemes = ["http", "https", "socks4", "socks5"]
+default_scheme = "http"
+port_min = 1
+port_max = 65535
+max_host_length = 253
+allow_credentials = false
+check_default_timeout_seconds = 8
+check_min_timeout_seconds = 1
+check_max_timeout_seconds = 60
+
+[extensions]
+policy_schema_version = 2
+staging_dir_name = "Unpacked Extensions"
+required = ["discord-autofill-extension"]
+optional = [
+  "discord-token-extractor-extension",
+  "discord-uid-scraper-extension",
+]
+auto_pin_required_extensions = false
+pin_backup_keep = 10
+forbid_comma_in_staged_paths = true
+forbid_symlinks_and_reparse_points = true
+
+[token_validation]
+endpoint_host = "discord.com"
+endpoint_path = "/api/v9/users/@me"
+http_method = "GET"
+timeout_seconds = 10
+max_response_bytes = 65536
+max_rate_limit_delay_seconds = 30.0
+default_concurrency = 5
+max_concurrency = 16
+min_length = 20
+max_length = 200
+placeholder_pattern = "^YOUR_[A-Z0-9_]*_HERE$"
+exempt_sanitization_keys = ["token_line_index"]
+
+[browser_runtime]
+upstream_repository = "ungoogled-software/ungoogled-chromium-windows"
+update_target = "latest"
+pinned_tag_baseline = "152.0.7977.82-1.1"
+api_hosts = ["api.github.com"]
+download_hosts = [
+  "github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+]
+api_timeout_seconds = 15
+download_timeout_seconds = 15
+max_api_response_bytes = 2097152
+max_archive_bytes = 536870912
+max_extracted_bytes = 2147483648
+slots = [
+  "browser",
+  "browser.staging",
+  "browser.previous",
+  "browser.older",
+  "browser.rollback",
+]
+rollback_generations = 1
+hash_algorithm = "sha256"
+
+[telemetry]
+format = "jsonl"
+max_sessions_retained = 30
+max_depth = 8
+max_items = 50
+max_string_length = 1000
+sources = ["system", "backend", "frontend"]
+levels = ["info", "warn", "error"]
+startup_task_ids = [
+  "bridge",
+  "catalog",
+  "profiles",
+  "preferences",
+  "runtime",
+  "about",
+]
+
+[refusal_codes]
+codes = [
+  "error",
+  "profile_running",
+  "chromium_running",
+  "chromium_launch_failed",
+  "token_invalid",
+  "token_bot",
+  "token_duplicate",
+  "token_error",
+  "invalid_name",
+  "invalid_color",
+  "folder_refused",
+  "BRIDGE_NOT_READY",
+  "BRIDGE_METHOD_UNAVAILABLE",
+]

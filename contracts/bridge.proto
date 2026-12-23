@@ -1,0 +1,194 @@
+edition = "2024";
+
+package dpm.bridge.v1;
+
+// Pure IDL specification for the DPM Authoritative Desktop Bridge.
+// Zero generated stubs or executable code.
+// Models the typed JSON-safe DTOs exchanged across window.pywebview.api <-> ProductAPI.
+
+enum RefusalCode {
+  REFUSAL_CODE_UNSPECIFIED = 0;
+  REFUSAL_CODE_ERROR = 1;
+  REFUSAL_CODE_PROFILE_RUNNING = 2;
+  REFUSAL_CODE_CHROMIUM_RUNNING = 3;
+  REFUSAL_CODE_CHROMIUM_LAUNCH_FAILED = 4;
+  REFUSAL_CODE_TOKEN_INVALID = 5;
+  REFUSAL_CODE_TOKEN_BOT = 6;
+  REFUSAL_CODE_TOKEN_DUPLICATE = 7;
+  REFUSAL_CODE_TOKEN_ERROR = 8;
+  REFUSAL_CODE_INVALID_NAME = 9;
+  REFUSAL_CODE_INVALID_COLOR = 10;
+  REFUSAL_CODE_FOLDER_REFUSED = 11;
+}
+
+enum ProfileStatus {
+  PROFILE_STATUS_UNSPECIFIED = 0;
+  PROFILE_STATUS_STOPPED = 1;
+  PROFILE_STATUS_RUNNING = 2;
+}
+
+enum ProxyScheme {
+  PROXY_SCHEME_UNSPECIFIED = 0;
+  PROXY_SCHEME_HTTP = 1;
+  PROXY_SCHEME_HTTPS = 2;
+  PROXY_SCHEME_SOCKS4 = 3;
+  PROXY_SCHEME_SOCKS5 = 4;
+}
+
+enum EnvironmentPreset {
+  ENVIRONMENT_PRESET_UNSPECIFIED = 0;
+  ENVIRONMENT_PRESET_DEFAULT = 1;
+  ENVIRONMENT_PRESET_AUTO = 2;
+  ENVIRONMENT_PRESET_DESKTOP = 3;
+  ENVIRONMENT_PRESET_WINDOWS_CHROMIUM = 4;
+  ENVIRONMENT_PRESET_LINUX_CHROMIUM = 5;
+  ENVIRONMENT_PRESET_ANDROID_CHROMIUM = 6;
+  ENVIRONMENT_PRESET_CUSTOM = 7;
+  ENVIRONMENT_PRESET_GENERATED = 8;
+  ENVIRONMENT_PRESET_MOBILE_LEGACY = 9;
+}
+
+enum JobStatus {
+  JOB_STATUS_UNSPECIFIED = 0;
+  JOB_STATUS_QUEUED = 1;
+  JOB_STATUS_RUNNING = 2;
+  JOB_STATUS_COMPLETED = 3;
+  JOB_STATUS_CANCELLED = 4;
+  JOB_STATUS_FAILED = 5;
+}
+
+enum TokenValidationStatus {
+  TOKEN_VALIDATION_STATUS_UNSPECIFIED = 0;
+  TOKEN_VALIDATION_STATUS_VALID = 1;
+  TOKEN_VALIDATION_STATUS_DEAD = 2;
+  TOKEN_VALIDATION_STATUS_BOT = 3;
+  TOKEN_VALIDATION_STATUS_ERROR = 4;
+}
+
+message ProfileRef {
+  string profile_id = 1;
+  string display_name = 2;
+  int32 stt = 3;
+}
+
+message RefusalEnvelope {
+  bool ok = 1; // Always false for domain refusals.
+  RefusalCode code = 2;
+  string message = 3;
+  ProfileRef profile = 4;
+}
+
+message ProxyConfig {
+  bool enabled = 1;
+  ProxyScheme scheme = 2;
+  string host = 3;
+  uint32 port = 4; // Valid range: 1..65535.
+}
+
+message ProfileDTO {
+  string profile_id = 1;
+  uint32 stt = 2; // Valid range: 1..9999.
+  string display_name = 3;
+  string profile_directory = 4; // Strictly relative under profiles/ or data/.
+  string folder_id = 5;
+  string created_at_utc = 6;
+  string last_opened_at_utc = 7;
+  EnvironmentPreset environment_preset = 8;
+  ProxyConfig proxy = 9;
+  ProfileStatus status = 10;
+}
+
+message FolderDTO {
+  string id = 1; // Pattern: ^fld_[0-9a-f]{8}$
+  string name = 2; // Length: 1..30 chars.
+  string color_hex = 3; // Pattern: ^#[0-9A-Fa-f]{6}$
+  uint32 order = 4; // Valid range: 1..50.
+}
+
+message ListProfilesRequest {
+  string search = 1;
+  string sort = 2; // stt | name | status | last_opened
+  bool reverse = 3;
+  ProfileStatus status_filter = 4;
+}
+
+message ListProfilesResponse {
+  repeated ProfileDTO profiles = 1;
+}
+
+message BeginReorderResponse {
+  repeated string ordered_ids = 1;
+  string base_revision_sha256 = 2;
+}
+
+message ReorderProfilesRequest {
+  repeated string ordered_ids = 1;
+  string base_revision_sha256 = 2;
+}
+
+message ReorderProfilesResponse {
+  oneof outcome {
+    string updated_revision_sha256 = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message LaunchProfileRequest {
+  string profile_id = 1;
+}
+
+message LaunchProfileResponse {
+  oneof outcome {
+    ProfileDTO started_profile = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message ValidateTokenRequest {
+  // Write-only transient input; never persisted in catalog or returned.
+  string token = 1;
+}
+
+message ValidateTokenResponse {
+  TokenValidationStatus status = 1;
+  string email = 2;
+  string username = 3;
+  string user_id = 4;
+  string global_name = 5;
+  string reason_code = 6;
+}
+
+message JobSnapshot {
+  string job_id = 1;
+  string label = 2;
+  JobStatus status = 3;
+  bool active = 4;
+  uint32 completed = 5;
+  uint32 total = 6;
+  string stage = 7;
+}
+
+message BrowserRuntimeStatus {
+  bool installed = 1;
+  string installed_version = 2;
+  string pinned_version = 3;
+  string previous_version = 4;
+  bool auto_download = 5;
+  bool browser_download_active = 6;
+}
+
+service DesktopBridgeService {
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  rpc BeginReorder(BeginReorderRequest) returns (BeginReorderResponse);
+  rpc ReorderProfiles(ReorderProfilesRequest) returns (ReorderProfilesResponse);
+  rpc LaunchProfile(LaunchProfileRequest) returns (LaunchProfileResponse);
+  rpc ValidateToken(ValidateTokenRequest) returns (ValidateTokenResponse);
+  rpc GetJob(GetJobRequest) returns (JobSnapshot);
+  rpc GetBrowserRuntime(GetBrowserRuntimeRequest) returns (BrowserRuntimeStatus);
+}
+
+message BeginReorderRequest {}
+message GetJobRequest {
+  string job_id = 1;
+}
+message GetBrowserRuntimeRequest {}

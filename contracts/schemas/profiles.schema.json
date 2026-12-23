@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dpm-arch.local/schemas/profiles.schema.json",
+  "title": "DPM Profile Catalog (v1)",
+  "description": "Declarative contract for config/profiles.json. Credentials and proxy authentication keys are strictly forbidden at any nesting depth.",
+  "type": "object",
+  "required": ["version", "profiles"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "profiles": {
+      "type": "array",
+      "maxItems": 9999,
+      "items": { "$ref": "#/$defs/profileRecord" }
+    }
+  },
+  "$defs": {
+    "profileRecord": {
+      "type": "object",
+      "required": [
+        "profile_id",
+        "display_name",
+        "profile_directory",
+        "created_at",
+        "last_opened_at",
+        "proxy_enabled"
+      ],
+      "properties": {
+        "profile_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!\\.deleting-)(?!\\.{1,2}$)[^<>:\"/\\\\|?*\\x00-\\x1F]+$"
+        },
+        "stt": { "type": "integer", "minimum": 1, "maximum": 9999 },
+        "display_name": { "type": "string", "minLength": 1 },
+        "profile_directory": {
+          "type": "string",
+          "pattern": "^(profiles|data)/[^\\\\:*?\"<>|\\x00-\\x1F]+$"
+        },
+        "folder_id": {
+          "type": ["string", "null"],
+          "pattern": "^fld_[0-9a-f]{8}$"
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "last_opened_at": {
+          "type": ["string", "number", "null"],
+          "description": "Canonical UTC ISO-8601 string; legacy local date strings and Unix seconds/ms (>= 1e11) tolerated on read."
+        },
+        "environment_preset": {
+          "type": "string",
+          "enum": [
+            "default",
+            "auto",
+            "desktop",
+            "default_desktop",
+            "windows_chromium",
+            "linux_chromium",
+            "android_chromium",
+            "custom",
+            "generated",
+            "mobile"
+          ]
+        },
+        "environment_config": {
+          "type": ["object", "null"],
+          "$ref": "./environment-config.schema.json"
+        },
+        "proxy_enabled": { "type": "boolean" },
+        "proxy_scheme": {
+          "type": ["string", "null"],
+          "enum": ["http", "https", "socks4", "socks5", null]
+        },
+        "proxy_host": { "type": ["string", "null"], "maxLength": 253 },
+        "proxy_port": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "not": {
+        "propertyNames": {
+          "pattern": "(?i)(password|token|totp|cookie|session|credential|secret|proxy_username|proxy_password)"
+        }
+      }
+    }
+  }
+}

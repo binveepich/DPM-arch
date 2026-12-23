@@ -1,0 +1,100 @@
+digraph DPMDependencies {
+    graph [rankdir=LR, fontname="Segoe UI", fontsize=11, labelloc=t, label="DPM Module Dependency & Lock Hierarchy DAG"];
+    node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=10, fillcolor="#f8fafc", color="#475569"];
+    edge [color="#64748b", arrowsize=0.8];
+
+    subgraph cluster_ui {
+        label="desktop/";
+        color="#cbd5e1";
+        StartupGate;
+        Views;
+        BridgeClient;
+        ErrorPresenter;
+        UiPrefs;
+    }
+
+    subgraph cluster_api {
+        label="core/bridge";
+        color="#94a3b8";
+        ProductAPI;
+        JobManager;
+    }
+
+    subgraph cluster_domain {
+        label="core/ (Domain)";
+        color="#64748b";
+        ProfileService;
+        FolderService;
+        AccountService;
+        TokenLogin;
+        ExtensionService;
+        BrowserRuntimeService;
+        ChromiumLauncher;
+        ProcessInspector;
+        WindowPlacement;
+        EnvironmentPolicy;
+        ProxyPolicy;
+    }
+
+    subgraph cluster_infra {
+        label="core/ (Safety & Persistence)";
+        color="#334155";
+        CatalogWriteCoordinator;
+        OperationLock;
+        ProfileCatalogStore;
+        FolderStore;
+        ExtensionPolicyStore;
+        LegacyStateStore;
+        MirrorCoordinator;
+        CheckedPath;
+        SessionLogManager;
+    }
+
+    StartupGate -> BridgeClient;
+    Views -> BridgeClient;
+    BridgeClient -> ProductAPI;
+    BridgeClient -> ErrorPresenter;
+    Views -> UiPrefs;
+
+    ProductAPI -> JobManager;
+    ProductAPI -> ProfileService;
+    ProductAPI -> FolderService;
+    ProductAPI -> AccountService;
+    ProductAPI -> ExtensionService;
+    ProductAPI -> BrowserRuntimeService;
+    ProductAPI -> ChromiumLauncher;
+    ProductAPI -> WindowPlacement;
+    ProductAPI -> SessionLogManager;
+
+    AccountService -> TokenLogin;
+    AccountService -> ExtensionService;
+    AccountService -> ProfileService;
+    AccountService -> ProcessInspector;
+
+    ExtensionService -> ExtensionPolicyStore;
+    ExtensionService -> ProfileService;
+    ExtensionService -> CheckedPath;
+
+    ChromiumLauncher -> ProfileService;
+    ChromiumLauncher -> ExtensionService;
+    ChromiumLauncher -> EnvironmentPolicy;
+    ChromiumLauncher -> ProxyPolicy;
+    ChromiumLauncher -> ProcessInspector;
+    ChromiumLauncher -> WindowPlacement;
+    ChromiumLauncher -> SessionLogManager;
+
+    ProfileService -> MirrorCoordinator;
+    ProfileService -> ProfileCatalogStore;
+    ProfileService -> ProcessInspector;
+    MirrorCoordinator -> LegacyStateStore;
+    MirrorCoordinator -> ProfileCatalogStore;
+
+    FolderService -> FolderStore;
+    FolderService -> ProfileService;
+
+    ProfileCatalogStore -> CatalogWriteCoordinator;
+    FolderStore -> CatalogWriteCoordinator;
+    CatalogWriteCoordinator -> OperationLock;
+    ProfileCatalogStore -> CheckedPath;
+    LegacyStateStore -> OperationLock;
+}

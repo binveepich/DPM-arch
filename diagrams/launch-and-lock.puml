@@ -1,0 +1,45 @@
+@startuml DPM_Launch_And_Lock
+' Pure SANDBOX-safe PlantUML diagram.
+' Pure static UML sequence model; no preprocessor macros, scripts, or remote includes.
+
+title DPM Profile Launch & Three-Tier Lock Sequence
+
+actor "Desktop Operator" as Op
+participant "desktop/bridge.js" as UI
+participant "core/bridge\nProductAPI" as API
+participant "core/storage\nCatalogWriteCoordinator" as Coord
+participant "core/extensions\nExtensionService" as Ext
+participant "core/launcher\nChromiumLauncher" as Launch
+participant "Windows OS\nProcess & Win32" as OS
+participant "core/telemetry\nSessionLogManager" as Log
+
+Op -> UI : Launch profile
+UI -> API : launch_profile(profile_id)
+API -> Launch : launch_discord(profile_id)
+Launch -> OS : Check browser/chrome.exe exists
+Launch -> Coord : Acquire operation lock context
+Launch -> Ext : Stage required + enabled optional MV3 extensions
+Ext -> Ext : Reject symlinks / NTFS reparse points
+Ext -> Ext : Backup Preferences & pin eligible optional IDs
+Launch -> Launch : build_command(user-data-dir, env, proxy, ext)
+Launch -> OS : Spawn Chromium (stderr -> rotated log)
+
+loop Startup Grace Window (1.5s, poll 0.1s)
+    Launch -> OS : Poll exit code
+end
+
+alt Exited during startup grace
+    Launch -> Log : Record chromium_launch_failed (redacted stderr tail)
+    Launch --> API : Raise ChromiumLaunchError
+    API --> UI : {ok: false, error: {code: "chromium_launch_failed"}}
+else Still alive after 1.5s
+    Launch -> Coord : Acquire mutation + write + OS file lock
+    Coord -> Coord : Verify _loaded_bytes unchanged
+    Coord -> Coord : Write temp -> fsync -> atomic replace
+    Launch -> OS : Apply Win32 post-launch window placement
+    Launch -> Log : Record launch summary DTO
+    Launch --> API : Launch success DTO
+    API --> UI : Sanitized confirmation
+end
+
+@enduml

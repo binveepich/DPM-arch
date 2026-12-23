@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dpm-arch.local/schemas/environment-config.schema.json",
+  "title": "DPM Product Environment Config (v1)",
+  "description": "Declarative contract for per-profile runtime environment metadata decoupled from desktop window geometry.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "product-environment-v1" },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "desktop",
+        "default_desktop",
+        "windows_chromium",
+        "linux_chromium",
+        "android_chromium",
+        "custom",
+        "generated",
+        "mobile"
+      ]
+    },
+    "locale": { "type": "string" },
+    "language": { "type": "string" },
+    "language_order": { "type": "string" },
+    "timezone": { "type": "string", "description": "Canonical IANA timezone identifier mapped from Windows TZ key." },
+    "region": { "type": "string" },
+    "user_agent": { "type": "string" },
+    "mobile_mode": { "type": "boolean" },
+    "touch_mode": { "type": "boolean" },
+    "window_size_policy": {
+      "type": "string",
+      "enum": ["system", "desktop", "custom"]
+    },
+    "viewport_width": { "type": "integer", "minimum": 1 },
+    "viewport_height": { "type": "integer", "minimum": 1 },
+    "device_scale_factor": { "type": "number", "exclusiveMinimum": 0 }
+  }
+}

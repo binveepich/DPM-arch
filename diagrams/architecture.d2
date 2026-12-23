@@ -1,0 +1,72 @@
+direction: right
+
+operator: Desktop Operator (Windows 10/11)
+
+dpm: Discord Profile Manager {
+  shell: desktop/ — WebView2 React SPA {
+    startup_gate: StartupGate
+    dashboard: Dashboard & Dialogs
+    bridge_client: bridge.js
+    error_presenter: errorPresenter
+  }
+
+  bridge: core/bridge — Authoritative Facade {
+    api: ProductAPI
+    refusal_gate: _bridge_refusals
+    sanitizer: _json_safe
+    jobs: JobManager
+  }
+
+  domain: core/ — Domain Services {
+    profiles: profiles.md (CRUD + STT)
+    folders: folders.md (SHA-256 Rev)
+    accounts: accounts.md (Token Check)
+    extensions: extensions.md (v2 Policy)
+    launcher: launcher.md (1.5s Grace)
+    env_proxy: environment & proxy
+    runtime: runtime.md (Swap/Rollback)
+    windows: windows.md (Win32 Tiling)
+  }
+
+  safety: Storage & Safety Boundary {
+    coord: CatalogWriteCoordinator
+    os_lock: OperationLock (msvcrt / flock)
+    path_guard: checked_path (No Reparse)
+    log: SessionLogManager (JSONL)
+  }
+
+  storage: Local NTFS Workspace {
+    config: config/ (profiles, folders, extensions, runtime, ui)
+    profile_roots: profiles/<id>/ (--user-data-dir)
+    ext_master: extensions/ (Read-Only MV3)
+    browser_slots: browser/ + browser.previous/
+    session_logs: logs/sessions/ (Max 30)
+  }
+}
+
+external: External Boundaries {
+  chromium: Isolated Chromium Trees (0..N)
+  github: GitHub Releases (HTTPS Allowlist)
+  discord_api: Discord /users/@me (HTTPS)
+  proxy: Optional Unauth Proxy
+}
+
+operator -> dpm.shell.dashboard: UI actions
+dpm.shell.dashboard -> dpm.shell.bridge_client
+dpm.shell.bridge_client <-> dpm.bridge.api: JSON-safe DTOs + Refusals
+dpm.bridge.api -> dpm.bridge.jobs: Async tasks
+dpm.bridge.api -> dpm.domain: Domain calls
+dpm.domain -> dpm.safety.coord: Serialized writes
+dpm.safety.coord -> dpm.safety.os_lock
+dpm.safety.coord -> dpm.storage.config: Atomic replace
+dpm.domain.extensions -> dpm.storage.ext_master: Read-only copy
+dpm.domain.extensions -> dpm.storage.profile_roots: Staged copy
+dpm.domain.runtime -> dpm.storage.browser_slots: Atomic swap
+dpm.bridge.api -> dpm.safety.log
+dpm.safety.log -> dpm.storage.session_logs
+
+dpm.domain.launcher -> external.chromium: Spawn + Grace Poll
+dpm.domain.windows -> external.chromium: WM_CLOSE + Tiling
+dpm.domain.runtime -> external.github: Verified Zip + SHA-256
+dpm.domain.accounts -> external.discord_api: Transient GET
+external.chromium -> external.proxy: --proxy-server (optional)

@@ -1,0 +1,35 @@
+direction: down
+
+title: DPM Concentric Isolation & Secret Hygiene Boundaries
+
+tier0: Ring 0 — Zero-Secret Observability & UI Surface {
+  ui_state: React UI State & Profile Table
+  dto_bridge: Sanitized Bridge DTOs (_json_safe)
+  jsonl_logs: Redacted Session JSONL Logs (logs/sessions/)
+  catalog: config/profiles.json (Forbidden-Key Validated)
+  folders: config/folders.json (Metadata Only)
+}
+
+tier1: Ring 1 — Operational Policy & Read-Only Master Assets {
+  ext_policy: config/extensions.json (v2 Disjoint Sets)
+  runtime_cfg: config/browser_runtime.json (auto_download)
+  ext_master: extensions/ (Immutable MV3 Sources)
+  browser_bin: browser/ (Verified Ungoogled Chromium)
+}
+
+tier2: Ring 2 — Profile-Isolated Writable State {
+  user_data: profiles/<id>/ (--user-data-dir)
+  staged_ext: Unpacked Extensions/ (Per-Profile Copy)
+  prefs_bak: tmp/backups/pin-* (Max 10)
+}
+
+tier3: Ring 3 — Profile-Local Credential Sink (Only Local Secret Surface) {
+  autofill_cfg: Unpacked Extensions/discord-autofill-extension/config.js
+  export_file: Explicit User-Initiated Export (JSON/CSV/TXT)
+}
+
+tier3.autofill_cfg -> tier0.catalog: BLOCKED by _validate_field_names
+tier3.autofill_cfg -> tier0.dto_bridge: BLOCKED by _json_safe
+tier3.autofill_cfg -> tier0.jsonl_logs: BLOCKED by SessionLogManager regex/key redaction
+tier1.ext_master -> tier2.staged_ext: One-way verified copy (no symlinks)
+tier0.catalog -> tier2.user_data: checked_path containment

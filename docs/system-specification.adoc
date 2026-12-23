@@ -1,0 +1,95 @@
+= DPM System Specification & Independent Reconstruction Guide
+:toc: left
+:toclevels: 3
+:sectanchors:
+:icons: font
+:spec-version: 1.0.0
+:standards: ISO/IEC/IEEE 29148:2018, ISO/IEC/IEEE 42010:2022, arc42, MADR 4.0.0
+
+[NOTE]
+====
+This AsciiDoc specification is strictly declarative (`PURE-ARCHITECTURE`). It contains zero executable source code, zero build scripts, zero credentials, and zero operational launch commands.
+====
+
+== Purpose
+
+This document serves as the formal entry point for architects, reviewers, and AI-assisted engineers reconstructing a protocol- and behavior-compatible implementation of **Discord Profile Manager (DPM)** solely from multi-format declarative specifications.
+
+== Authoritative Machine-Readable Artifact Matrix
+
+[cols="1,2,3", options="header"]
+|===
+| Format | Artifact Path | Machine-Readable Purpose
+
+| TOML
+| `architecture.toml`
+| Central manifest of hard limits, lock tiers, timeouts, host allowlists, retention caps, and refusal codes.
+
+| OpenAPI 3.2.1
+| `contracts/bridge.openapi.yaml`
+| Synchronous RPC/DTO surface between the desktop UI shell and authoritative backend facade.
+
+| AsyncAPI 3.0.0
+| `contracts/events.asyncapi.yaml`
+| Background job progress, startup gate warnings, and JSONL telemetry event channels.
+
+| Protobuf Edition 2024
+| `contracts/bridge.proto`
+| Strongly typed message, enum, and service IDL for the desktop bridge.
+
+| Smithy 2.0
+| `contracts/bridge.smithy`
+| Formal service shapes, `@readonly`/`@idempotent`/`@sensitive` traits, and client refusal errors.
+
+| TypeSpec
+| `contracts/bridge.tsp`
+| Concise algebraic union & model contract for bridge outcomes (`BridgeResult<T>`).
+
+| Apache Avro 1.12
+| `contracts/avro/*.avsc`
+| Forward/backward evolution schemas for `SessionLogEvent` (`BACKWARD_TRANSITIVE`) and `JobProgressEvent` (`FULL`).
+
+| JSON Schema 2020-12
+| `contracts/schemas/*.schema.json`
+| Exact persistence validation contracts for catalogs, folders, extensions, environment, runtime, UI prefs, and 27-column exports.
+
+| DBML
+| `contracts/schema.dbml`
+| Conceptual entity-relationship model, check invariants, uniqueness rules, and storage isolation groups.
+
+| Structurizr DSL
+| `diagrams/workspace.dsl`
+| Static C4 workspace model (System Context, Container, and Domain Component views).
+
+| D2
+| `diagrams/architecture.d2`, `diagrams/isolation-boundaries.d2`
+| Layered runtime topology and concentric zero-secret boundary model.
+
+| Graphviz DOT
+| `diagrams/dependencies.dot`
+| Directed acyclic dependency graph and lock-acquisition hierarchy.
+
+| PlantUML (SANDBOX)
+| `diagrams/launch-and-lock.puml`, `diagrams/runtime-swap.puml`
+| Profile launch + 3-tier lock sequence and runtime atomic slot swap state machine.
+
+| Mermaid (strict)
+| `diagrams/*.mmd`
+| GitHub-native inline diagrams enforcing `securityLevel: 'strict'`.
+|===
+
+== Recommended Independent Reconstruction Order
+
+An engineer or automated system building a compatible implementation from scratch should satisfy layers in strict dependency order:
+
+. **Safety & Containment Primitives**: Implement `checked_path`, Windows reparse-point rejection, profile ID hygiene, and non-blocking cross-process file locking (`architecture.toml` `[concurrency]`, `docs/crosscutting.md`).
+. **Versioned Persistence Stores**: Implement atomic temp-file + `fsync` + bounded-retry replacement matching `contracts/schemas/profiles.schema.json`, `folders.schema.json`, `extensions-policy.schema.json`, and `ui-preferences.schema.json`.
+. **Core Domain Services**: Implement profile STT compaction, independent folder SHA-256 revisions, unauthenticated proxy normalization, deterministic environment presets, and Windows-to-IANA timezone mapping (`core/`).
+. **Secret Isolation & Token Validation**: Enforce catalog forbidden-key rejection, DTO key stripping, fixed reason-code error normalization, and JSONL regex/path redaction matching `contracts/avro/session-log-event.avsc` (`decisions/secret-isolation.md`).
+. **Browser Runtime & Process Supervision**: Implement staged Ungoogled Chromium installation with host allowlist + SHA-256 verification + single-generation rollback (`diagrams/runtime-swap.puml`), single-pass OS process inspection, and `1.5s` startup grace verification (`diagrams/launch-and-lock.puml`).
+. **Authoritative Bridge & Desktop Shell**: Expose the typed contract defined identically across `bridge.openapi.yaml`, `bridge.proto`, `bridge.smithy`, and `bridge.tsp`, paired with a zero-privilege desktop shell (`desktop/`).
+. **MV3 Browser Extensions**: Implement deterministic RSA-keyed extension staging and privilege-separated active-tab workflows (`extensions/`).
+
+== Conformance Cross-Reference
+
+See `docs/conformance-matrix.rst` for the invariant-to-artifact traceability table covering all business rules (`BR-*`), non-functional requirements (`NFR-*`), and quality scenarios (`QS-*`).

@@ -1,0 +1,29 @@
+{
+  "type": "record",
+  "name": "SessionLogEvent",
+  "namespace": "dpm.telemetry.v1",
+  "doc": "Redacted append-only JSONL session log record (compatibility mode: BACKWARD_TRANSITIVE). Max 30 sessions retained; payload depth <= 8, items <= 50, string length <= 1000.",
+  "fields": [
+    { "name": "seq", "type": "int", "doc": "Monotonic 1-based sequence number within a session file." },
+    { "name": "ts", "type": "string", "doc": "Millisecond-precision UTC ISO-8601 timestamp." },
+    {
+      "name": "source",
+      "type": {
+        "type": "enum",
+        "name": "LogSource",
+        "symbols": ["system", "backend", "frontend"]
+      }
+    },
+    {
+      "name": "level",
+      "type": {
+        "type": "enum",
+        "name": "LogLevel",
+        "symbols": ["info", "warn", "error"]
+      }
+    },
+    { "name": "event", "type": "string", "doc": "Event identifier such as session_start or bridge.launch_profile." },
+    { "name": "duration_ms", "type": ["null", "double"], "default": null, "doc": "Optional execution latency in milliseconds." },
+    { "name": "data", "type": "string", "default": "{}", "doc": "Serialized redacted JSON object guaranteed free of secrets and absolute user/workspace paths." }
+  ]
+}
