@@ -43,7 +43,7 @@ Every file is strictly declarative—zero runnable code, zero emitters, zero bui
 | [`architecture.toml`](./architecture.toml) | Central machine-readable manifest (limits, timeouts, lock tiers, host allowlists, refusal codes) |
 | [`core/`](./core/README.md) | 12 domain module specs (`bridge`, `profiles`, `folders`, `storage`, `accounts`, `extensions`, `runtime`, `launcher`, `environment`, `proxy`, `windows`, `telemetry`) |
 | [`desktop/`](./desktop/README.md) | WebView2 UI shell, bridge client, `StartupGate` state machine, localization, error presentation |
-| [`extensions/`](./extensions/README.md) | MV3 extension specs (`autofill`, `token-extractor`, `uid-scraper`) |
+| [`extensions/`](./extensions/README.md) | MV3 extension specs (`autofill`, `token-extractor`, `uid-scraper`). `token-extractor` is optional and runs only when the user clicks it: it copies the token of the account signed in to the active Discord tab to the clipboard |
 | [`contracts/`](./contracts/bridge.openapi.yaml) | Multi-IDL API definitions, Avro event schemas, 7 JSON Schema Draft 2020-12 files, and DBML conceptual schema |
 | [`diagrams/`](./diagrams/context.mmd) | Structurizr C4 DSL, D2, Graphviz DOT, PlantUML SANDBOX, and strict Mermaid models |
 | [`decisions/`](./decisions/desktop-bridge.md) | 6 MADR 4.0.0 ADRs capturing architectural trade-offs and rejected options |
