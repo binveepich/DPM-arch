@@ -19,10 +19,10 @@ Business Rules & Security Invariants
      - Design / Diagram Proof
    * - ``BR-01``
      - Zero credentials inside ``config/profiles.json``
-     - ``contracts/schemas/profiles.schema.json`` (``not.propertyNames``)
+     - ``contracts/schemas/profiles.schema.json`` (``safeName``)
      - ``decisions/secret-isolation.md``, ``diagrams/isolation-boundaries.d2``
    * - ``BR-02``
-     - Mutating operations fail closed while target Chromium runs
+     - No account change, delete or runtime swap happens while the affected Chromium still runs
      - ``contracts/bridge.smithy`` (``DomainRefusalError``), ``contracts/bridge.proto``
      - ``diagrams/launch-and-lock.puml``, ``diagrams/runtime-swap.puml``
    * - ``BR-03``
@@ -41,6 +41,14 @@ Business Rules & Security Invariants
      - Expected domain refusals returned as structured data envelopes
      - ``contracts/bridge.openapi.yaml`` (``RefusalEnvelope``), ``contracts/bridge.proto``
      - ``decisions/desktop-bridge.md``, ``desktop/bridge-client.md``
+   * - ``BR-07``
+     - Account sync never bypasses a profile's proxy
+     - ``architecture.toml`` (``[account_sync]``)
+     - ``core/accounts.md``, ``diagrams/account-sync.mmd``
+   * - ``BR-08``
+     - Cached process results are for display only
+     - ``docs/requirements.md``
+     - ``decisions/safe-status-caching.md``, ``core/launcher.md``
 
 Non-Functional Requirements
 ===========================

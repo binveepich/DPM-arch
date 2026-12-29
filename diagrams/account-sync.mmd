@@ -1,0 +1,24 @@
+%%{init: {'securityLevel': 'strict'}}%%
+flowchart TD
+    Start["Job discord-sync starts"] --> Scan["Read local data of the chosen profiles (no network)"]
+    Scan --> Next{"Another profile, and not cancelled?"}
+    Next -->|"yes"| Known{"only_missing, and already synced?"}
+    Known -->|"yes"| Skipped["skipped"]
+    Known -->|"no"| Token{"Local token found?"}
+    Token -->|"no"| Missing["missing_auth"]
+    Token -->|"yes"| Pause["Pause 1.2 s plus a random extra (not before the first request)"]
+    Pause --> Proxy{"Profile's proxy"}
+    Proxy -->|"SOCKS"| Refused["failed: socks_proxy_unsupported (no request sent)"]
+    Proxy -->|"none, HTTP or HTTPS"| Ask["Ask Discord who the account is"]
+    Ask -->|"account details"| Synced["synced: keep the details"]
+    Ask -->|"token rejected"| Dead["dead: mark as expired"]
+    Ask -->|"timeout, network or other error"| Failed["failed: saved state stays unchanged"]
+    Skipped --> Next
+    Missing --> Next
+    Refused --> Next
+    Synced --> Next
+    Dead --> Next
+    Failed --> Next
+    Next -->|"no"| Save["Save all results in one catalog write"]
+    Save --> Vault["By default, rebuild the token vault for ALL profiles"]
+    Vault --> Done["Report the counters"]

@@ -21,5 +21,18 @@ Startup tasks (`bridge`, `catalog`, `profiles`, `preferences`, `runtime`, `about
 
 - **Dashboard Shell**: `LeftSidebar`, `DashboardToolbar`, `QuickLabelBar`, `ProfileTable`, `BulkActionBar`, `ReorderBar`, `BatchProgressBanner`, `Toasts`, and `AppErrorBoundary`.
 - **Secondary Pages**: `SettingsPage` (browser runtime updates, optional extensions, preferences, session logs) and `AboutPage`.
+- **Accounts and Vault**: `AccountSyncVaultDialog`, opened from the sidebar or from selected rows, starts scans and syncs and shows the vault's counts per label.
 - **Interactive Dialogs**: `ProfileEditorModal`, `BatchImportDialog`, `TokenImportDialog`, `FolderManagerDialog`, `ProxyCheckDialog`, and explicit confirmation guards (`ConfirmCloseProfilesDialog`, `ConfirmDeleteDialog`, `ConfirmFolderMoveDialog`, `ConfirmReorderDialog`).
 - **Sensitive Input Primitives**: `SecretInput` and `MaskedTextarea` conceal transient credential pastes during editing without retaining them in table state.
+
+## Long Lists
+
+Selecting all profiles in a list of several hundred used to take up to 100 ms, because every row was part of the page. Above 80 rows, the table now keeps only the rows near the visible area, plus 14 spare rows on each side so that scrolling does not show gaps. The window moves in steps of 8 rows, which avoids an update for every pixel scrolled. Empty rows above and below keep the scrollbar correct. The row height starts at an estimate of 46 pixels.
+
+While the user reorders profiles, every row is present again, because dragging needs real rows to drop between.
+
+Search and selection work on the data, not on the visible rows, so "select all" includes rows that are not on screen.
+
+## Search
+
+The search box accepts a name, UID, email, @username, phone number, a token or part of one, or mixed text. It answers from the rows already loaded and asks the backend only for token-like text. See [`../core/account-index.md`](../core/account-index.md).

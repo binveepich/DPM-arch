@@ -47,11 +47,11 @@ This document serves as the formal entry point for architects, reviewers, and AI
 
 | Apache Avro 1.12
 | `contracts/avro/*.avsc`
-| Forward/backward evolution schemas for `SessionLogEvent` (`BACKWARD_TRANSITIVE`) and `JobProgressEvent` (`FULL`).
+| Event schemas for `SessionLogEvent` (`BACKWARD_TRANSITIVE`) and `JobProgressEvent` (v2, not compatible with v1).
 
 | JSON Schema 2020-12
 | `contracts/schemas/*.schema.json`
-| Exact persistence validation contracts for catalogs, folders, extensions, environment, runtime, UI prefs, and 27-column exports.
+| Exact persistence validation contracts for catalogs, folders, extensions, environment, runtime, UI prefs, and 32-column exports.
 
 | DBML
 | `contracts/schema.dbml`

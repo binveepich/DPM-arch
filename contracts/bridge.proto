@@ -1,6 +1,6 @@
 edition = "2024";
 
-package dpm.bridge.v1;
+package dpm.bridge.v2; // v2 renumbers fields, so it is not compatible with v1.
 
 // Pure IDL specification for the DPM Authoritative Desktop Bridge.
 // Zero generated stubs or executable code.
@@ -19,12 +19,25 @@ enum RefusalCode {
   REFUSAL_CODE_INVALID_NAME = 9;
   REFUSAL_CODE_INVALID_COLOR = 10;
   REFUSAL_CODE_FOLDER_REFUSED = 11;
+  REFUSAL_CODE_FOLDER_NOT_FOUND = 12;
+  REFUSAL_CODE_DUPLICATE_NAME = 13;
+  REFUSAL_CODE_LIMIT_REACHED = 14;
+  REFUSAL_CODE_INVALID_ORDER = 15;
+  REFUSAL_CODE_STALE_REVISION = 16;
+  REFUSAL_CODE_UNKNOWN_PROFILE_ID = 17;
+  REFUSAL_CODE_INVALID_PROFILE_IDS = 18;
+  REFUSAL_CODE_DUPLICATE_PROFILE_IDS = 19;
+  REFUSAL_CODE_EMPTY_SELECTION = 20;
+  REFUSAL_CODE_BATCH_IN_PROGRESS = 21;
+  REFUSAL_CODE_BACKUP_FAILED = 22;
+  REFUSAL_CODE_REORDER_REFUSED = 23;
 }
 
 enum ProfileStatus {
   PROFILE_STATUS_UNSPECIFIED = 0;
-  PROFILE_STATUS_STOPPED = 1;
-  PROFILE_STATUS_RUNNING = 2;
+  PROFILE_STATUS_CLOSED = 1; // Sent as "Closed".
+  PROFILE_STATUS_RUNNING = 2; // Sent as "Running".
+  PROFILE_STATUS_ERROR = 3; // Sent as "Error": folder missing or processes unreadable.
 }
 
 enum ProxyScheme {
@@ -33,19 +46,6 @@ enum ProxyScheme {
   PROXY_SCHEME_HTTPS = 2;
   PROXY_SCHEME_SOCKS4 = 3;
   PROXY_SCHEME_SOCKS5 = 4;
-}
-
-enum EnvironmentPreset {
-  ENVIRONMENT_PRESET_UNSPECIFIED = 0;
-  ENVIRONMENT_PRESET_DEFAULT = 1;
-  ENVIRONMENT_PRESET_AUTO = 2;
-  ENVIRONMENT_PRESET_DESKTOP = 3;
-  ENVIRONMENT_PRESET_WINDOWS_CHROMIUM = 4;
-  ENVIRONMENT_PRESET_LINUX_CHROMIUM = 5;
-  ENVIRONMENT_PRESET_ANDROID_CHROMIUM = 6;
-  ENVIRONMENT_PRESET_CUSTOM = 7;
-  ENVIRONMENT_PRESET_GENERATED = 8;
-  ENVIRONMENT_PRESET_MOBILE_LEGACY = 9;
 }
 
 enum JobStatus {
@@ -57,25 +57,46 @@ enum JobStatus {
   JOB_STATUS_FAILED = 5;
 }
 
-enum TokenValidationStatus {
-  TOKEN_VALIDATION_STATUS_UNSPECIFIED = 0;
-  TOKEN_VALIDATION_STATUS_VALID = 1;
-  TOKEN_VALIDATION_STATUS_DEAD = 2;
-  TOKEN_VALIDATION_STATUS_BOT = 3;
-  TOKEN_VALIDATION_STATUS_ERROR = 4;
+enum AuthStatus {
+  AUTH_STATUS_UNSPECIFIED = 0;
+  AUTH_STATUS_LOCAL = 1; // Found locally, never checked with Discord.
+  AUTH_STATUS_MISSING = 2;
+  AUTH_STATUS_VALID = 3;
+  AUTH_STATUS_DEAD = 4;
 }
 
-message ProfileRef {
-  string profile_id = 1;
-  string display_name = 2;
-  int32 stt = 3;
+enum AuthSource {
+  AUTH_SOURCE_UNSPECIFIED = 0;
+  AUTH_SOURCE_NONE = 1;
+  AUTH_SOURCE_LEVELDB = 2;
+  AUTH_SOURCE_CONFIG = 3;
+  AUTH_SOURCE_BOTH = 4;
 }
 
+enum MatchReason {
+  MATCH_REASON_UNSPECIFIED = 0;
+  MATCH_REASON_TOKEN_EXACT = 1;
+  MATCH_REASON_TOKEN_PARTIAL = 2;
+  MATCH_REASON_UID = 3;
+  MATCH_REASON_EMAIL = 4;
+  MATCH_REASON_USERNAME = 5;
+  MATCH_REASON_GLOBAL_NAME = 6;
+  MATCH_REASON_PHONE = 7;
+}
+
+// Every operation except GetJob can refuse. An unknown job ID raises an error instead.
 message RefusalEnvelope {
   bool ok = 1; // Always false for domain refusals.
   RefusalCode code = 2;
   string message = 3;
-  ProfileRef profile = 4;
+  ProfileReference profile = 4; // The profile the refusal is about, when there is one.
+}
+
+// Not a full table row.
+message ProfileReference {
+  string profile_id = 1;
+  string name = 2;
+  string stt = 3; // Padded to four digits.
 }
 
 message ProxyConfig {
@@ -85,50 +106,102 @@ message ProxyConfig {
   uint32 port = 4; // Valid range: 1..65535.
 }
 
-message ProfileDTO {
+message DiscordAccountView {
+  string uid = 1;
+  string username = 2;
+  string global_name = 3;
+  string email = 4;
+  string phone = 5;
+  bool verified = 6;
+  bool mfa_enabled = 7;
+  int32 premium_type = 8;
+  bool has_auth = 9;
+  AuthSource auth_source = 10;
+  AuthStatus auth_status = 11;
+  repeated string auth_digests = 12; // SHA-256 hex. Never the token.
+  string synced_at = 13;
+}
+
+message EnvironmentView {
+  string preset = 1;
+  string label = 2;
+}
+
+message ProfileRow {
   string profile_id = 1;
-  uint32 stt = 2; // Valid range: 1..9999.
-  string display_name = 3;
-  string profile_directory = 4; // Strictly relative under profiles/ or data/.
-  string folder_id = 5;
-  string created_at_utc = 6;
-  string last_opened_at_utc = 7;
-  EnvironmentPreset environment_preset = 8;
+  string stt = 2; // Table position padded to four digits, such as "0001".
+  string name = 3;
+  string folder_id = 4;
+  string account = 5; // Email shown in the table.
+  bool has_account = 6;
+  DiscordAccountView discord = 7;
+  EnvironmentView environment = 8;
   ProxyConfig proxy = 9;
   ProfileStatus status = 10;
+  string last_opened = 11;
+  string created_at = 12;
 }
 
 message FolderDTO {
   string id = 1; // Pattern: ^fld_[0-9a-f]{8}$
   string name = 2; // Length: 1..30 chars.
-  string color_hex = 3; // Pattern: ^#[0-9A-Fa-f]{6}$
+  string color = 3; // Pattern: ^#[0-9A-Fa-f]{6}$
   uint32 order = 4; // Valid range: 1..50.
 }
 
 message ListProfilesRequest {
   string search = 1;
-  string sort = 2; // stt | name | status | last_opened
+  string sort = 2; // stt (default) | id | name | account | status | last_opened
   bool reverse = 3;
   ProfileStatus status_filter = 4;
 }
 
+message ProfileList {
+  repeated ProfileRow profiles = 1; // A plain list on the wire.
+}
+
 message ListProfilesResponse {
-  repeated ProfileDTO profiles = 1;
+  oneof outcome {
+    ProfileList result = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message ReorderStart {
+  bool ok = 1;
+  repeated string order = 2; // Profile IDs in table order.
+  string revision = 3; // SHA-256 hex. Send back as base_revision.
 }
 
 message BeginReorderResponse {
-  repeated string ordered_ids = 1;
-  string base_revision_sha256 = 2;
+  oneof outcome {
+    ReorderStart result = 1;
+    RefusalEnvelope refusal = 2;
+  }
 }
 
 message ReorderProfilesRequest {
   repeated string ordered_ids = 1;
-  string base_revision_sha256 = 2;
+  string base_revision = 2;
+}
+
+message OrderedPosition {
+  string profile_id = 1;
+  string stt = 2;
+}
+
+message ReorderResult {
+  bool ok = 1;
+  int32 moved = 2;
+  bool written = 3; // False when the order did not change.
+  string backup = 4;
+  string revision = 5;
+  repeated OrderedPosition order = 6;
 }
 
 message ReorderProfilesResponse {
   oneof outcome {
-    string updated_revision_sha256 = 1;
+    ReorderResult result = 1;
     RefusalEnvelope refusal = 2;
   }
 }
@@ -137,9 +210,15 @@ message LaunchProfileRequest {
   string profile_id = 1;
 }
 
+message LaunchResult {
+  ProfileRow profile = 1;
+  bool started = 2;
+  bool already_running = 3;
+}
+
 message LaunchProfileResponse {
   oneof outcome {
-    ProfileDTO started_profile = 1;
+    LaunchResult result = 1;
     RefusalEnvelope refusal = 2;
   }
 }
@@ -149,32 +228,186 @@ message ValidateTokenRequest {
   string token = 1;
 }
 
-message ValidateTokenResponse {
-  TokenValidationStatus status = 1;
+message TokenIdentity {
+  string status = 1; // Always "valid"; every other outcome is a refusal.
   string email = 2;
-  string username = 3;
-  string user_id = 4;
-  string global_name = 5;
-  string reason_code = 6;
+  string email_masked = 3;
+}
+
+message ValidateTokenResponse {
+  oneof outcome {
+    TokenIdentity identity = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message JobProgress {
+  uint32 completed = 1;
+  uint32 total = 2;
+  string stage = 3; // Browser runtime jobs only.
+  DiscordSyncCounters sync = 4; // discord-sync only; flattened into progress on the wire.
 }
 
 message JobSnapshot {
   string job_id = 1;
+  // batch-launch | account-import | token-import | proxy-check | discord-sync,
+  // or display text for browser runtime jobs.
   string label = 2;
   JobStatus status = 3;
-  bool active = 4;
-  uint32 completed = 5;
-  uint32 total = 6;
-  string stage = 7;
+  JobProgress progress = 4;
+  string error = 5;
+  bool cancel_requested = 6;
+  oneof result {
+    DiscordSyncReport discord_sync = 7;
+    string other_json = 8;
+  }
+}
+
+message DiscordSyncCounters {
+  uint32 synced = 1;
+  uint32 dead = 2;
+  uint32 skipped = 3;
+  uint32 missing_auth = 4;
+  uint32 failed = 5;
+}
+
+message SyncError {
+  string profile_id = 1;
+  string name = 2;
+  string reason = 3;
+}
+
+message DiscordSyncReport {
+  uint32 total = 1;
+  DiscordSyncCounters counters = 2; // Flattened on the wire.
+  bool cancelled = 3;
+  repeated SyncError errors = 4;
+  repeated ProfileRow profiles = 5;
+  TokenVaultSummary vault = 6;
+}
+
+message StartDiscordSyncRequest {
+  repeated string profile_ids = 1; // Omitted means every profile.
+  bool only_missing = 2; // Default true.
+  double delay_seconds = 3; // Default 1.2, clamped to 0.2..15.
+  bool sync_vault = 4; // Default true; writes the tokens of all profiles.
+}
+
+message StartJobResponse {
+  oneof outcome {
+    string job_id = 1; // Plain text on the wire.
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message LookupProfilesRequest {
+  // Write-only; may contain a token. Never logged or returned.
+  string query = 1;
+}
+
+message MatchReasons {
+  repeated MatchReason reasons = 1;
+}
+
+message LookupResult {
+  repeated string matched_ids = 1;
+  map<string, MatchReasons> matches = 2;
+  bool has_auth_input = 3;
+  repeated string uids = 4;
+  repeated string emails = 5;
+}
+
+message LookupProfilesResponse {
+  oneof outcome {
+    LookupResult result = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message ScanAccountsRequest {
+  bool sync_vault = 1; // Default true.
+}
+
+message ScanResult {
+  uint32 total = 1;
+  uint32 with_uid = 2;
+  uint32 with_auth = 3;
+  uint32 with_email = 4;
+  uint32 updated = 5;
+  repeated ProfileRow profiles = 6;
+  TokenVaultSummary vault = 7;
+}
+
+message ScanAccountsResponse {
+  oneof outcome {
+    ScanResult result = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message VaultGroup {
+  string folder_id = 1; // Empty is the group without a label.
+  string name = 2;
+  uint32 profile_count = 3;
+  uint32 auth_count = 4;
+  string dir_name = 5; // Send to OpenTokenVault to open this group.
+}
+
+message TokenVaultSummary {
+  bool exists = 1;
+  string synced_at = 2;
+  uint32 total_profiles = 3;
+  uint32 total_with_auth = 4;
+  repeated VaultGroup marks = 5;
+}
+
+message TokenVaultResponse {
+  oneof outcome {
+    TokenVaultSummary result = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message OpenTokenVaultRequest {
+  string scope = 1; // root | all | by_mark
+  string dir_name = 2; // Refused when it leads outside the vault.
+}
+
+message OpenedFolder {
+  bool opened = 1;
+  string path = 2;
+}
+
+message OpenTokenVaultResponse {
+  oneof outcome {
+    OpenedFolder result = 1;
+    RefusalEnvelope refusal = 2;
+  }
+}
+
+message PreviousRuntime {
+  bool present = 1;
+  string tag = 2;
+  string version = 3;
 }
 
 message BrowserRuntimeStatus {
   bool installed = 1;
   string installed_version = 2;
-  string pinned_version = 3;
-  string previous_version = 4;
-  bool auto_download = 5;
-  bool browser_download_active = 6;
+  string installed_tag = 3;
+  string pinned_tag = 4;
+  string update_target = 5;
+  bool auto_download = 6;
+  PreviousRuntime previous = 7;
+  JobSnapshot job = 8;
+  string last_check_json = 9; // Last update check, sent as an object named last_check.
+}
+
+message GetBrowserRuntimeResponse {
+  oneof outcome {
+    BrowserRuntimeStatus result = 1;
+    RefusalEnvelope refusal = 2;
+  }
 }
 
 service DesktopBridgeService {
@@ -183,10 +416,17 @@ service DesktopBridgeService {
   rpc ReorderProfiles(ReorderProfilesRequest) returns (ReorderProfilesResponse);
   rpc LaunchProfile(LaunchProfileRequest) returns (LaunchProfileResponse);
   rpc ValidateToken(ValidateTokenRequest) returns (ValidateTokenResponse);
+  rpc LookupProfiles(LookupProfilesRequest) returns (LookupProfilesResponse);
+  rpc ScanAccounts(ScanAccountsRequest) returns (ScanAccountsResponse);
+  rpc StartDiscordSync(StartDiscordSyncRequest) returns (StartJobResponse);
+  rpc GetTokenVaultSummary(EmptyRequest) returns (TokenVaultResponse);
+  rpc SyncTokenVault(EmptyRequest) returns (TokenVaultResponse);
+  rpc OpenTokenVault(OpenTokenVaultRequest) returns (OpenTokenVaultResponse);
   rpc GetJob(GetJobRequest) returns (JobSnapshot);
-  rpc GetBrowserRuntime(GetBrowserRuntimeRequest) returns (BrowserRuntimeStatus);
+  rpc GetBrowserRuntime(GetBrowserRuntimeRequest) returns (GetBrowserRuntimeResponse);
 }
 
+message EmptyRequest {}
 message BeginReorderRequest {}
 message GetJobRequest {
   string job_id = 1;

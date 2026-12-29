@@ -10,6 +10,9 @@
 | **RISK-02** | **Upstream Release Naming / Host Drift**: Runtime updater depends on GitHub Releases API schema and archive naming template. | **Medium** | Host allowlist + SHA-256 fail closed on drift; offline manual placement + `auto_download: false` fallback available. |
 | **RISK-03** | **Elevated Chromium Process `AccessDenied`**: Standard-privilege inspection may hit `AccessDenied` on elevated child processes. | **Medium** | Traverses up to 10 parent Chromium processes; fails closed rather than assuming stopped state. |
 | **RISK-04** | **No Automated Backup Scheduler**: Full workspace backups are manual; disk failure or accidental deletion causes data loss. | **Medium** | Short-term backups retained for `Preferences` (`pin-*`, max 10) and folder mutations. |
+| **RISK-05** | **Plain-Text Token Vault**: Once created, one local folder holds the tokens of every profile. Scanning or syncing accounts creates it too, for all profiles, even when only one was selected. | **High** | No passwords or 2FA secrets inside; excluded from version control and clean exports; protected only by the Windows account. Encryption, a remove action and an explicit choice are still open. |
+| **RISK-06** | **Unofficial Account Checks**: The account sync sends requests with user tokens. Discord may limit or restrict accounts for automated use. | **Medium** | One request at a time, with a pause and random delay; known accounts are skipped; one retry after a rate limit. This lowers the load but does not remove the risk. |
+| **RISK-07** | **Pasted Tokens Are Checked Directly**: Creating a profile from a token, replacing a token, and batch import check the token over the direct connection, even when the profile has a proxy. | **Medium** | Account sync already uses the proxy. The same handling for pasted tokens is still open. |
 
 ## Technical Debt
 

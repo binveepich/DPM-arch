@@ -94,7 +94,7 @@ fixed_flags = [
   "--disable-sync",
   "--process-per-site",
 ]
-target_url = "https://discord.com/app"
+target = "Discord web application"
 
 [proxy]
 allowed_schemes = ["http", "https", "socks4", "socks5"]
@@ -121,8 +121,7 @@ forbid_comma_in_staged_paths = true
 forbid_symlinks_and_reparse_points = true
 
 [token_validation]
-endpoint_host = "discord.com"
-endpoint_path = "/api/v9/users/@me"
+service = "Discord identity API, current-user request"
 http_method = "GET"
 timeout_seconds = 10
 max_response_bytes = 65536
@@ -138,11 +137,11 @@ exempt_sanitization_keys = ["token_line_index"]
 upstream_repository = "ungoogled-software/ungoogled-chromium-windows"
 update_target = "latest"
 pinned_tag_baseline = "152.0.7977.82-1.1"
-api_hosts = ["api.github.com"]
-download_hosts = [
-  "github.com",
-  "objects.githubusercontent.com",
-  "release-assets.githubusercontent.com",
+allowed_api_host_roles = ["release API of the upstream code host"]
+allowed_download_host_roles = [
+  "upstream code host",
+  "its object storage",
+  "its release asset storage",
 ]
 api_timeout_seconds = 15
 download_timeout_seconds = 15
@@ -176,6 +175,59 @@ startup_task_ids = [
   "about",
 ]
 
+[account_index]
+partial_token_min_length = 10
+search_debounce_ms = 110
+match_reasons = [
+  "token_exact",
+  "token_partial",
+  "uid",
+  "email",
+  "username",
+  "global_name",
+  "phone",
+]
+returns_token_values = false
+
+[account_sync]
+job_label = "discord-sync"
+delay_default_seconds = 1.2
+delay_min_seconds = 0.2
+delay_max_seconds = 15.0
+jitter_max_seconds = 0.45
+jitter_max_fraction = 0.3
+max_parallel_requests = 1
+rate_limit_retries = 1
+unsupported_proxy_reason = "socks_proxy_unsupported"
+saved_text_max_length = 320
+
+[token_vault]
+encrypted = false
+created_by = [
+  "sync_token_vault",
+  "scan_accounts_offline",
+  "start_discord_account_sync",
+  "open_token_vault_folder",
+]
+scope = "all_profiles"
+label_folder_name_max_length = 80
+contains_passwords = false
+contains_totp_secrets = false
+
+[batch_launch]
+delay_min_seconds = 0
+delay_max_seconds = 60
+cpu_limit_percent = 80
+cpu_wait_max_seconds = 6
+cpu_poll_seconds = 0.4
+
+[profile_table]
+windowed_above_rows = 80
+overscan_rows = 14
+step_rows = 8
+default_row_height_px = 46
+windowed_while_reordering = false
+
 [refusal_codes]
 codes = [
   "error",
@@ -189,6 +241,18 @@ codes = [
   "invalid_name",
   "invalid_color",
   "folder_refused",
+  "folder_not_found",
+  "duplicate_name",
+  "limit_reached",
+  "invalid_order",
+  "stale_revision",
+  "unknown_profile_id",
+  "invalid_profile_ids",
+  "duplicate_profile_ids",
+  "empty_selection",
+  "batch_in_progress",
+  "backup_failed",
+  "reorder_refused",
   "BRIDGE_NOT_READY",
   "BRIDGE_METHOD_UNAVAILABLE",
 ]

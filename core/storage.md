@@ -17,6 +17,14 @@ Keyed globally per canonical absolute catalog path (case-folded on Windows):
 4. Re-read and re-validate the temporary file bytes before publishing.
 5. Atomically swap with `Path.replace()`, retrying up to `5` times with exponential backoff (`20ms` base) on transient Windows sharing locks (`WinError 5/32`).
 
+## Reading Without Repeating Work
+
+Validating a catalog with hundreds of records is slow, and most reads find the same file. The store remembers the exact bytes that passed validation. If the file still has those bytes, it skips validation; if a single byte differs, it validates everything again. An edit made outside the app is therefore never trusted because of an earlier check.
+
+Every read uses this shortcut, including the reads before a launch or a change. That is safe because identical bytes give the same answer.
+
+While it validates or saves the catalog, the store also remembers which folder paths passed the safety check, for one run of the app. That folder is checked again when it matters; see [`../decisions/safe-status-caching.md`](../decisions/safe-status-caching.md).
+
 ## Legacy Compatibility Mirror (`MirrorCoordinator`)
 
 When explicitly enabled, `MirrorCoordinator` performs compensating dual-write:

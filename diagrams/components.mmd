@@ -16,6 +16,7 @@ flowchart LR
         ProfileSvc["profiles — CRUD, STT & Reorder"]
         FolderSvc["folders — Labels & SHA-256 Revision"]
         AccountSvc["accounts — Autofill & Token Validation"]
+        AccountIdx["account index & token vault — Search, Local Copy"]
         ExtSvc["extensions — Staging & Preferences Pinning"]
         EnvProxy["environment & proxy — Presets & Endpoints"]
         Launcher["launcher & windows — Spawn, Inspect & Tiling"]
@@ -33,6 +34,7 @@ flowchart LR
     ProductAPI --> ProfileSvc
     ProductAPI --> FolderSvc
     ProductAPI --> AccountSvc
+    ProductAPI --> AccountIdx
     ProductAPI --> ExtSvc
     ProductAPI --> EnvProxy
     ProductAPI --> Launcher
@@ -45,5 +47,6 @@ flowchart LR
     Stores --> PathGuard
     ExtSvc --> PathGuard
     AccountSvc --> PathGuard
+    AccountIdx --> PathGuard
     Launcher --> PathGuard
     Launcher --> SessionLog

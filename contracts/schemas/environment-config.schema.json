@@ -22,7 +22,7 @@
     },
     "locale": { "type": "string" },
     "language": { "type": "string" },
-    "language_order": { "type": "string" },
+    "language_order": { "type": "array", "items": { "type": "string" }, "description": "Preferred languages, most preferred first." },
     "timezone": { "type": "string", "description": "Canonical IANA timezone identifier mapped from Windows TZ key." },
     "region": { "type": "string" },
     "user_agent": { "type": "string" },

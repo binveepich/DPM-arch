@@ -12,13 +12,13 @@ flowchart TB
 
     Chromium["Isolated Chromium Process Trees (0..N per-profile instances)"]
     GitHub["Upstream Chromium Release Service (HTTPS Allowlist)"]
-    DiscordAPI["Discord Identity API (HTTPS GET /users/@me)"]
+    DiscordAPI["Discord Identity API (read-only)"]
     Proxy["Optional Unauthenticated Proxy Endpoint"]
 
     Operator <-->|"UI Actions & Visual State"| Shell
     Core -->|"Spawn, WM_CLOSE, Win32 Tiling"| Chromium
     Core -.->|"Single-Pass Process Inspection"| Chromium
     Core -->|"Release Check & Verified Archive Download"| GitHub
-    Core -->|"Transient User Token Validation"| DiscordAPI
+    Core -->|"Token Check and Paced Account Sync"| DiscordAPI
     Core -.->|"Async Reachability Check"| Proxy
     Chromium -.->|"Optional --proxy-server Route"| Proxy

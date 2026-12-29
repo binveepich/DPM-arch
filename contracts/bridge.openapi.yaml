@@ -1,7 +1,7 @@
 openapi: 3.2.1
 info:
   title: DPM Authoritative Desktop Bridge Contract
-  version: 1.0.0
+  version: 2.0.0
   summary: Declarative synchronous RPC/DTO contract between the WebView2 React UI and the Python ProductAPI facade.
   description: |
     Logical synchronous operations exposed across the in-process desktop bridge
@@ -9,8 +9,11 @@ info:
 
     Invariants:
     - All responses pass through `_json_safe` sensitive-key stripping.
-    - Expected domain refusals return structured `RefusalEnvelope` (`ok: false`).
-    - Credentials and Discord user tokens are write-only transient inputs and never returned.
+    - Expected domain refusals return structured `RefusalEnvelope` (`ok: false`). Every operation
+      except `get_job` can refuse; an unknown job ID raises an error instead.
+    - Passwords, 2FA secrets and Discord user tokens are never returned, except in the export
+      operations, which exist to produce them and are not part of this contract.
+    - Methods that start a background job return the job ID as plain text. Poll it with `get_job`.
 
 tags:
   - name: Profiles
@@ -49,17 +52,19 @@ paths:
               type: object
               properties:
                 search: { type: string, default: '' }
-                sort: { type: string, enum: [stt, name, status, last_opened], default: stt }
+                sort: { type: string, enum: [stt, id, name, account, status, last_opened], default: stt }
                 reverse: { type: boolean, default: false }
-                status: { type: [string, 'null'], enum: [running, stopped, null] }
+                status: { type: [string, 'null'], enum: [Running, Closed, Error, null] }
       responses:
         '200':
           description: Sanitized profile list.
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: '#/components/schemas/ProfileDTO' }
+                oneOf:
+                  - type: array
+                    items: { $ref: '#/components/schemas/ProfileRow' }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/profiles/create:
     post:
@@ -78,7 +83,7 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - $ref: '#/components/schemas/ProfileDTO'
+                  - $ref: '#/components/schemas/ProfileRow'
                   - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/profiles/reorder/begin:
@@ -92,11 +97,14 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [ordered_ids, base_revision]
-                properties:
-                  ordered_ids: { type: array, items: { type: string } }
-                  base_revision: { type: string }
+                oneOf:
+                  - type: object
+                    required: [ok, order, revision]
+                    properties:
+                      ok: { const: true }
+                      order: { type: array, items: { type: string }, description: Profile IDs in table order. }
+                      revision: { type: string, pattern: '^[0-9a-f]{64}$', description: Send back as base_revision. }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/profiles/reorder/commit:
     post:
@@ -121,16 +129,28 @@ paths:
               schema:
                 oneOf:
                   - type: object
+                    required: [ok, moved, written, revision, order]
                     properties:
-                      updated: { type: boolean }
+                      ok: { const: true }
+                      moved: { type: integer, minimum: 0 }
+                      written: { type: boolean, description: False when the order did not change. }
+                      backup: { type: [string, 'null'] }
                       revision: { type: string }
+                      order:
+                        type: array
+                        items:
+                          type: object
+                          required: [profile_id, stt]
+                          properties:
+                            profile_id: { type: string }
+                            stt: { type: string }
                   - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/profiles/delete:
     post:
       tags: [Profiles]
       operationId: delete_profiles
-      summary: Delete stopped profiles after confirmation and compact remaining STT numbers.
+      summary: Delete profiles after confirmation, closing browsers this run of the app started, and compact remaining STT numbers.
       requestBody:
         required: true
         content:
@@ -143,16 +163,21 @@ paths:
                 confirmed: { type: boolean }
       responses:
         '200':
-          description: Deletion summary or profile_running refusal.
+          description: Deletion summary. A profile whose browser is still open is kept and listed in errors with the code profile_running.
           content:
             application/json:
               schema:
                 oneOf:
                   - type: object
                     properties:
+                      requires_confirmation: { type: boolean, description: True when confirmed was not sent; nothing is deleted. }
+                      requested: { type: integer }
                       deleted: { type: integer }
                       failed: { type: integer }
-                      remaining: { type: integer }
+                      deleted_profile_ids: { type: array, items: { type: string } }
+                      errors: { type: array, items: {} }
+                      results: { type: array, items: { type: object } }
+                    required: [requires_confirmation, requested, deleted, failed]
                   - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/folders/list:
@@ -166,11 +191,9 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [folders, revision]
-                properties:
-                  folders: { type: array, items: { $ref: '#/components/schemas/FolderDTO' } }
-                  revision: { type: string }
+                oneOf:
+                  - $ref: '#/components/schemas/FolderSnapshot'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/folders/create:
     post:
@@ -195,7 +218,7 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - $ref: '#/components/schemas/FolderDTO'
+                  - $ref: '#/components/schemas/FolderSnapshot'
                   - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/folders/assign-bulk:
@@ -221,10 +244,15 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - type: object
-                    properties:
-                      updated: { type: integer }
-                      revision: { type: string }
+                  - allOf:
+                      - $ref: '#/components/schemas/FolderSnapshot'
+                      - type: object
+                        required: [changed, written, updated_profile_ids]
+                        properties:
+                          changed: { type: integer }
+                          written: { type: boolean }
+                          updated_profile_ids: { type: array, items: { type: string } }
+                          profiles: { type: array, items: { $ref: '#/components/schemas/ProfileRow' } }
                   - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/launch/single:
@@ -252,7 +280,8 @@ paths:
                     properties:
                       started: { type: boolean }
                       already_running: { type: boolean }
-                      profile: { $ref: '#/components/schemas/ProfileDTO' }
+                      profile: { $ref: '#/components/schemas/ProfileRow' }
+                    required: [started, already_running, profile]
                   - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/launch/batch:
@@ -269,13 +298,16 @@ paths:
               required: [profile_ids]
               properties:
                 profile_ids: { type: array, items: { type: string } }
-                delay: { type: number, minimum: 0, default: 0 }
+                delay: { type: number, minimum: 0, maximum: 60, default: 0 }
       responses:
         '200':
-          description: Background job identifier.
+          description: Job ID or refusal.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JobIdResponse' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/JobIdResponse'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/windows/arrange:
     post:
@@ -295,13 +327,17 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  arranged_count: { type: integer }
-                  rows: { type: integer }
-                  cols: { type: integer }
-                  clamped: { type: boolean }
-                  has_active_arrangement: { type: boolean }
+                oneOf:
+                  - type: object
+                    properties:
+                      ok: { const: true }
+                      arranged_count: { type: integer }
+                      tiled_count: { type: integer }
+                      rows: { type: integer }
+                      cols: { type: integer }
+                      clamped: { type: boolean }
+                      has_active_arrangement: { type: boolean }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/windows/close:
     post:
@@ -323,17 +359,22 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  closed_count: { type: integer }
-                  already_closed_count: { type: integer }
-                  failed_count: { type: integer }
+                oneOf:
+                  - type: object
+                    properties:
+                      ok: { const: true }
+                      closed_count: { type: integer }
+                      already_closed_count: { type: integer }
+                      failed_count: { type: integer }
+                      has_active_arrangement: { type: boolean }
+                      profiles: { type: array, items: { $ref: '#/components/schemas/ProfileRow' } }
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/tokens/validate:
     post:
       tags: [AccountsAndTokens]
       operationId: validate_token_bridge
-      summary: Validate a single transient Discord user token via HTTPS GET /users/@me.
+      summary: Check one pasted Discord user token without creating or changing anything.
       requestBody:
         required: true
         content:
@@ -345,7 +386,7 @@ paths:
                 token: { type: string, writeOnly: true, minLength: 20, maxLength: 200 }
       responses:
         '200':
-          description: Sanitized identity validation result or refusal.
+          description: The account's email when the token works; otherwise a refusal.
           content:
             application/json:
               schema:
@@ -370,10 +411,13 @@ paths:
                 folder_id: { type: [string, 'null'] }
       responses:
         '200':
-          description: Background job identifier.
+          description: Job ID or refusal.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JobIdResponse' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/JobIdResponse'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/proxy/check:
     post:
@@ -388,7 +432,7 @@ paths:
               type: object
               required: [value]
               properties:
-                value: { type: string }
+                value: { type: [string, object] }
                 timeout: { type: integer, default: 8, minimum: 1, maximum: 60 }
       responses:
         '200':
@@ -410,13 +454,16 @@ paths:
           description: Browser runtime status snapshot.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/BrowserRuntimeDTO' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/BrowserRuntimeDTO'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
 
   /bridge/browser-runtime/update:
     post:
       tags: [BrowserRuntime]
       operationId: update_browser_runtime
-      summary: Enqueue a staged update of Ungoogled Chromium (refused when browser/ processes are active).
+      summary: Enqueue a staged update of Ungoogled Chromium (the job fails when browser/ processes are active).
       responses:
         '200':
           description: Job ID or refusal.
@@ -485,9 +532,136 @@ paths:
             application/json:
               schema:
                 oneOf:
+                  - $ref: '#/components/schemas/ExtensionPolicyDTO'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/accounts/lookup:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: lookup_profiles_by_query
+      summary: Find profiles by UID, email, username, phone, token, part of a token, or mixed text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, writeOnly: true, description: May contain a token. Never logged or returned. }
+      responses:
+        '200':
+          description: Matching profile IDs and reasons.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AccountLookupResult'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/accounts/scan:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: scan_accounts_offline
+      summary: Re-read every profile's local data without network, save UID and email, and by default rebuild the vault.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sync_vault: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Scan counters, refreshed rows and vault summary.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AccountScanResult'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/accounts/sync:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: start_discord_account_sync
+      summary: Start the paced job that asks Discord for account details, one profile at a time.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                profile_ids: { type: [array, 'null'], items: { type: string }, description: Null means every profile. }
+                only_missing: { type: boolean, default: true }
+                delay_seconds: { type: number, default: 1.2, description: Clamped to 0.2..15. }
+                sync_vault: { type: boolean, default: true, description: Rebuilds the vault for all profiles, not only the selected ones. }
+      responses:
+        '200':
+          description: Job ID or refusal. The finished job's result is a DiscordSyncReport.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/JobIdResponse'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/token-vault/summary:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: get_token_vault_summary
+      summary: Count what the vault holds, or would hold, without creating it.
+      responses:
+        '200':
+          description: Counts per label. No token values.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TokenVaultSummary'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/token-vault/sync:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: sync_token_vault
+      summary: Create or rebuild the plain-text vault on disk.
+      responses:
+        '200':
+          description: Counts per label. No token values.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TokenVaultSummary'
+                  - $ref: '#/components/schemas/RefusalEnvelope'
+
+  /bridge/token-vault/open:
+    post:
+      tags: [AccountsAndTokens]
+      operationId: open_token_vault_folder
+      summary: Show a vault folder in the file manager. Creates the vault first when it does not exist.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope: { type: string, enum: [root, all, by_mark], default: root }
+                dir_name: { type: [string, 'null'], description: Refused when it leads outside the vault. }
+      responses:
+        '200':
+          description: Opened, or refused.
+          content:
+            application/json:
+              schema:
+                oneOf:
                   - type: object
+                    required: [ok, opened]
                     properties:
-                      updated: { type: boolean }
+                      ok: { const: true }
+                      opened: { const: true }
+                      path: { type: string }
                   - $ref: '#/components/schemas/RefusalEnvelope'
 
 components:
@@ -515,46 +689,97 @@ components:
                 - invalid_name
                 - invalid_color
                 - folder_refused
+                - folder_not_found
+                - duplicate_name
+                - limit_reached
+                - invalid_order
+                - stale_revision
+                - unknown_profile_id
+                - invalid_profile_ids
+                - duplicate_profile_ids
+                - empty_selection
+                - batch_in_progress
+                - backup_failed
+                - reorder_refused
             message: { type: string }
             profile:
-              type: [object, 'null']
-              properties:
-                profile_id: { type: string }
-                display_name: { type: string }
+              $ref: '#/components/schemas/ProfileReference'
+              description: The profile the refusal is about, when there is one. Not a full table row.
+
+    ProfileReference:
+      type: object
+      required: [profile_id, name, stt]
+      properties:
+        profile_id: { type: string }
+        name: { type: string }
+        stt: { type: string, pattern: '^[0-9]{4,}$' }
 
     CatalogInitResult:
       type: object
+      required: [profiles]
       properties:
         profiles: { type: integer }
-        initialized: { type: boolean }
 
-    ProfileDTO:
+    ProfileRow:
       type: object
-      required: [profile_id, stt, display_name, profile_directory, created_at, environment_preset, proxy_enabled, status]
+      required: [profile_id, stt, name, folder_id, account, has_account, discord, environment, proxy, status, last_opened, created_at]
       properties:
         profile_id: { type: string }
-        stt: { type: integer, minimum: 1, maximum: 9999 }
-        display_name: { type: string }
-        profile_directory: { type: string }
+        stt: { type: string, pattern: '^[0-9]{4,}$', description: Table position padded to four digits. The catalog stores it as an integer. }
+        name: { type: string }
         folder_id: { type: [string, 'null'] }
-        created_at: { type: string, format: date-time }
-        last_opened_at: { type: [string, 'null'], format: date-time }
-        environment_preset:
+        account: { type: [string, 'null'], description: Email shown in the table. }
+        has_account: { type: boolean }
+        discord: { $ref: '#/components/schemas/DiscordAccountView' }
+        environment:
+          type: object
+          required: [preset, label]
+          properties:
+            preset: { type: string }
+            label: { type: string }
+        proxy:
+          type: object
+          required: [enabled, scheme, host, port]
+          properties:
+            enabled: { type: boolean }
+            scheme: { type: [string, 'null'], enum: [http, https, socks4, socks5, null] }
+            host: { type: [string, 'null'] }
+            port: { type: [integer, 'null'], minimum: 1, maximum: 65535 }
+        status:
           type: string
-          enum: [default, auto, desktop, default_desktop, windows_chromium, linux_chromium, android_chromium, custom, generated, mobile]
-        proxy_enabled: { type: boolean }
-        proxy_scheme: { type: [string, 'null'], enum: [http, https, socks4, socks5, null] }
-        proxy_host: { type: [string, 'null'] }
-        proxy_port: { type: [integer, 'null'], minimum: 1, maximum: 65535 }
-        status: { type: string, enum: [running, stopped] }
+          enum: [Running, Closed, Error]
+          description: Error means the profile folder is missing or its processes could not be read.
+        last_opened: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+
+    DiscordAccountView:
+      type: object
+      required: [uid, has_auth, auth_source, auth_status, auth_digests, synced_at]
+      properties:
+        uid: { type: [string, 'null'] }
+        username: { type: [string, 'null'] }
+        global_name: { type: [string, 'null'] }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        verified: { type: [boolean, 'null'] }
+        mfa_enabled: { type: [boolean, 'null'] }
+        premium_type: { type: [integer, 'null'] }
+        has_auth: { type: boolean, description: A token was found in the profile's local data. }
+        auth_source: { type: string, enum: [none, leveldb, config, both] }
+        auth_status:
+          type: string
+          enum: [local, missing, valid, dead]
+          description: local means found but never checked with Discord.
+        auth_digests: { type: array, items: { type: string, pattern: '^[0-9a-f]{64}$' }, description: SHA-256 digests. Never the token. }
+        synced_at: { type: [string, 'null'], format: date-time }
 
     CreateProfileRequest:
       type: object
       properties:
         name: { type: [string, 'null'] }
         folder_id: { type: [string, 'null'] }
-        environment_preset: { type: string, default: default }
-        proxy_string: { type: [string, 'null'] }
+        environment_payload: { type: [object, 'null'] }
+        proxy_payload: { type: [object, string, 'null'] }
         account_input: { type: [string, object, 'null'], writeOnly: true }
 
     FolderDTO:
@@ -566,44 +791,165 @@ components:
         color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
         order: { type: integer, minimum: 1, maximum: 50 }
 
+    FolderSnapshot:
+      type: object
+      required: [ok, folders, unassigned_count, total_profiles, revision, palette]
+      properties:
+        ok: { const: true }
+        folders:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/FolderDTO'
+              - type: object
+                properties:
+                  count: { type: integer, minimum: 0 }
+        folder: { $ref: '#/components/schemas/FolderDTO' }
+        backup: { type: [string, 'null'] }
+        unassigned_count: { type: integer }
+        total_profiles: { type: integer }
+        revision: { type: string }
+        palette: { type: array, items: { type: string } }
+
     TokenValidationDTO:
       type: object
-      required: [status]
+      required: [ok, status, email, email_masked]
+      description: A dead, bot or unverifiable token is a refusal, not a value of status.
       properties:
-        status: { type: string, enum: [valid, dead, bot, error] }
-        email: { type: [string, 'null'] }
-        username: { type: [string, 'null'] }
-        id: { type: [string, 'null'] }
-        global_name: { type: [string, 'null'] }
-        reason:
-          type: [string, 'null']
-          enum: [invalid_format, malformed_input, unauthorized, forbidden, bot_account, missing_email, unexpected_response, rate_limited, network_error, timeout, http_error, cancelled, internal_error, null]
+        ok: { const: true }
+        status: { const: valid }
+        email: { type: string }
+        email_masked: { type: string }
+
+    AccountLookupResult:
+      type: object
+      required: [ok, matched_ids, matches, has_auth_input, uids, emails]
+      properties:
+        ok: { const: true }
+        matched_ids: { type: array, items: { type: string } }
+        matches:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string, enum: [token_exact, token_partial, uid, email, username, global_name, phone] }
+        has_auth_input: { type: boolean, description: The query contained a complete token. }
+        uids: { type: array, items: { type: string } }
+        emails: { type: array, items: { type: string } }
+
+    AccountScanResult:
+      type: object
+      required: [ok, total, with_uid, with_auth, with_email, updated, profiles, vault]
+      properties:
+        ok: { const: true }
+        total: { type: integer }
+        with_uid: { type: integer }
+        with_auth: { type: integer }
+        with_email: { type: integer }
+        updated: { type: integer }
+        profiles: { type: array, items: { $ref: '#/components/schemas/ProfileRow' } }
+        vault: { $ref: '#/components/schemas/TokenVaultSummary' }
+
+    DiscordSyncReport:
+      type: object
+      required: [total, synced, dead, skipped, missing_auth, failed, cancelled, errors, profiles, vault]
+      properties:
+        total: { type: integer }
+        synced: { type: integer }
+        dead: { type: integer }
+        skipped: { type: integer }
+        missing_auth: { type: integer }
+        failed: { type: integer }
+        cancelled: { type: boolean }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [profile_id, name, reason]
+            properties:
+              profile_id: { type: string }
+              name: { type: string }
+              reason: { type: string }
+        profiles: { type: array, items: { $ref: '#/components/schemas/ProfileRow' } }
+        vault: { $ref: '#/components/schemas/TokenVaultSummary' }
+
+    TokenVaultSummary:
+      type: object
+      required: [exists, synced_at, total_profiles, total_with_auth, marks]
+      properties:
+        exists: { type: boolean }
+        synced_at: { type: [string, 'null'], format: date-time }
+        total_profiles: { type: integer }
+        total_with_auth: { type: integer }
+        marks:
+          type: array
+          items:
+            type: object
+            required: [folder_id, name, dir_name, profile_count, auth_count]
+            properties:
+              folder_id: { type: [string, 'null'], description: Null is the group without a label. }
+              name: { type: string }
+              dir_name: { type: string, description: Send to open_token_vault_folder to open this group. }
+              profile_count: { type: integer }
+              auth_count: { type: integer }
+
+    ExtensionPolicyDTO:
+      type: object
+      required: [required, optional, quarantined]
+      properties:
+        required: { type: array, items: { $ref: '#/components/schemas/ExtensionStateDTO' } }
+        optional: { type: array, items: { $ref: '#/components/schemas/ExtensionStateDTO' } }
+        quarantined: { type: array, items: { type: object } }
+
+    ExtensionStateDTO:
+      type: object
+      required: [name, display_name, available, required, enabled]
+      properties:
+        name: { type: string }
+        display_name: { type: string }
+        available: { type: boolean }
+        required: { type: boolean }
+        enabled: { type: boolean }
 
     BrowserRuntimeDTO:
       type: object
-      required: [installed, auto_download, pinned_version]
+      required: [installed, installed_version, installed_tag, pinned_tag, update_target, auto_download, previous, last_check, job]
       properties:
         installed: { type: boolean }
         installed_version: { type: [string, 'null'] }
-        pinned_version: { type: string }
-        previous_version: { type: [string, 'null'] }
+        installed_tag: { type: [string, 'null'] }
+        pinned_tag: { type: string }
+        update_target: { type: string }
         auto_download: { type: boolean }
-        browser_download_active: { type: boolean }
+        previous:
+          type: object
+          required: [present, tag, version]
+          properties:
+            present: { type: boolean }
+            tag: { type: [string, 'null'] }
+            version: { type: [string, 'null'] }
+        last_check: { type: [object, 'null'] }
+        job: { type: [object, 'null'], description: The latest install, update or rollback job. }
 
     JobIdResponse:
-      type: object
-      required: [job_id]
-      properties:
-        job_id: { type: string }
+      type: string
+      description: Opaque job ID, returned as plain text.
 
     JobSnapshotDTO:
       type: object
-      required: [job_id, status, active]
+      required: [job_id, label, status, progress, result, error, cancel_requested]
       properties:
         job_id: { type: string }
-        label: { type: string }
+        label:
+          type: string
+          description: Fixed for batch-launch, account-import, token-import, proxy-check and discord-sync. Browser runtime jobs use display text.
         status: { type: string, enum: [queued, running, completed, cancelled, failed] }
-        active: { type: boolean }
-        completed: { type: integer, minimum: 0 }
-        total: { type: integer, minimum: 0 }
-        result: { type: [object, 'null'] }
+        progress:
+          type: object
+          description: Always starts with completed and total. Each job may add fields, such as stage or the sync counters.
+          properties:
+            completed: { type: integer, minimum: 0 }
+            total: { type: integer, minimum: 0 }
+            stage: { type: string }
+        result: { description: Set when the job ends. }
+        error: { type: [string, 'null'] }
+        cancel_requested: { type: boolean }
