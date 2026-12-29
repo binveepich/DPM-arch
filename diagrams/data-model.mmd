@@ -4,6 +4,8 @@ erDiagram
     FOLDER_DEFINITION ||--o{ PROFILE_RECORD : classifies
     PROFILE_RECORD ||--o| ENVIRONMENT_CONFIG : configures
     PROFILE_RECORD ||--o| PROXY_CONFIG : routes_through
+    PROFILE_RECORD ||--o| DISCORD_ACCOUNT : describes
+    PROFILE_RECORD ||--o| TOKEN_VAULT_ENTRY : copied_to_once_created
     PROFILE_RECORD ||--o| LOCAL_AUTOFILL_CONFIG : isolates_secrets_in
     EXTENSION_POLICY ||--o{ EXTENSION_ENTRY : governs
     PROFILE_RECORD }o--o{ EXTENSION_ENTRY : stages_enabled
@@ -50,6 +52,22 @@ erDiagram
         string scheme
         string host
         int port
+    }
+
+    DISCORD_ACCOUNT {
+        string uid
+        string username
+        string global_name
+        string email
+        string phone
+        string auth_status
+        string synced_at
+    }
+
+    TOKEN_VAULT_ENTRY {
+        string profile_id PK
+        string folder_id FK
+        string token_plain_text
     }
 
     LOCAL_AUTOFILL_CONFIG {

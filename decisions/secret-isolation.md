@@ -12,6 +12,8 @@ raci:
 
 # Credential Isolation and Strict Secret Hygiene Boundary
 
+> **Changed on 2026-12-29.** Tokens can now also be stored in a local plain-text vault. See [`local-token-vault.md`](./local-token-vault.md). The rules below for passwords, the catalog, bridge answers and logs still apply.
+
 ## Context and Problem Statement
 
 DPM supports optional login autofill (`email:password[:totp]`) and pasted Discord user tokens for user-owned accounts. Persisting secrets inside the central application catalog, returning them over the desktop bridge, or emitting them into logs creates unacceptable blast radius.
@@ -33,7 +35,7 @@ DPM supports optional login autofill (`email:password[:totp]`) and pasted Discor
 Chosen option: **Option 1**.
 
 - `ProfileCatalogStore._validate_field_names` rejects sensitive key fragments recursively (`password`, `token`, `totp`, `cookie`, `session`, `credential`, `secret`, `proxy_username`, `proxy_password`).
-- Transient credentials and tokens are written solely to profile-local `Unpacked Extensions/discord-autofill-extension/config.js` when Chromium is stopped.
+- Credentials and pasted tokens are written to profile-local `Unpacked Extensions/discord-autofill-extension/config.js` when Chromium is stopped. When this was decided, that was the only place; the vault is now a second one for tokens.
 - `token_login` discards raw exception strings and emits only fixed reason codes.
 - `_json_safe` strips sensitive keys across bridge outputs (exempting only `token_line_index`), and `SessionLogManager` redacts keys, token regexes, proxy auth URLs, emails, and absolute user/workspace paths.
 

@@ -6,6 +6,7 @@
   "type": "object",
   "required": ["version", "profiles"],
   "additionalProperties": false,
+  "allOf": [{ "$ref": "#/$defs/noSecretNames" }],
   "properties": {
     "version": { "const": 1 },
     "profiles": {
@@ -41,7 +42,16 @@
           "type": ["string", "null"],
           "pattern": "^fld_[0-9a-f]{8}$"
         },
+        "discord": { "$ref": "#/$defs/discordAccount" },
+        "account": {
+          "type": "object",
+          "properties": {
+            "mode": { "type": "string" },
+            "email": { "type": "string" }
+          }
+        },
         "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" },
         "last_opened_at": {
           "type": ["string", "number", "null"],
           "description": "Canonical UTC ISO-8601 string; legacy local date strings and Unix seconds/ms (>= 1e11) tolerated on read."
@@ -76,12 +86,39 @@
           "minimum": 1,
           "maximum": 65535
         }
-      },
-      "not": {
-        "propertyNames": {
-          "pattern": "(?i)(password|token|totp|cookie|session|credential|secret|proxy_username|proxy_password)"
-        }
       }
-    }
+    },
+    "noSecretNames": {
+      "description": "Applies the field name rule to every object and list below, at any depth.",
+      "propertyNames": { "$ref": "#/$defs/safeName" },
+      "additionalProperties": { "$ref": "#/$defs/noSecretNames" },
+      "items": { "$ref": "#/$defs/noSecretNames" }
+    },
+    "safeName": {
+      "description": "Forbidden fragments, in any letter case and with any underscores or hyphens between the letters.",
+      "not": {
+        "pattern": "([Pp][_-]*[Aa][_-]*[Ss][_-]*[Ss][_-]*[Ww][_-]*[Oo][_-]*[Rr][_-]*[Dd]|[Tt][_-]*[Oo][_-]*[Kk][_-]*[Ee][_-]*[Nn]|[Tt][_-]*[Oo][_-]*[Tt][_-]*[Pp]|[Cc][_-]*[Oo][_-]*[Oo][_-]*[Kk][_-]*[Ii][_-]*[Ee]|[Ss][_-]*[Ee][_-]*[Ss][_-]*[Ss][_-]*[Ii][_-]*[Oo][_-]*[Nn]|[Cc][_-]*[Rr][_-]*[Ee][_-]*[Dd][_-]*[Ee][_-]*[Nn][_-]*[Tt][_-]*[Ii][_-]*[Aa][_-]*[Ll]|[Ss][_-]*[Ee][_-]*[Cc][_-]*[Rr][_-]*[Ee][_-]*[Tt])|^[_-]*[Pp][_-]*[Rr][_-]*[Oo][_-]*[Xx][_-]*[Yy][_-]*[Uu][_-]*[Ss][_-]*[Ee][_-]*[Rr][_-]*[Nn][_-]*[Aa][_-]*[Mm][_-]*[Ee][_-]*$"
+      }
+    },
+    "discordAccount": {
+      "description": "Account details that are safe to keep. Text is at most 320 characters without control characters.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uid": { "$ref": "#/$defs/shortText" },
+        "username": { "$ref": "#/$defs/shortText" },
+        "global_name": { "$ref": "#/$defs/shortText" },
+        "email": { "$ref": "#/$defs/shortText" },
+        "phone": { "$ref": "#/$defs/shortText" },
+        "avatar": { "$ref": "#/$defs/shortText" },
+        "auth_status": { "enum": ["local", "missing", "valid", "dead"] },
+        "synced_at": { "type": "string", "format": "date-time" },
+        "source": { "$ref": "#/$defs/shortText" },
+        "verified": { "type": "boolean" },
+        "mfa_enabled": { "type": "boolean" },
+        "premium_type": { "type": "integer" }
+      }
+    },
+    "shortText": { "type": "string", "maxLength": 320, "pattern": "^[^\\x00-\\x1F]*$" }
   }
 }

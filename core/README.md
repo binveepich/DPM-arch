@@ -12,7 +12,9 @@ The `core` subsystem is the authoritative heart of DPM. All services are depende
 | [`profiles.md`](./profiles.md) | Profile CRUD, stable `1..N` STT ordering, optimistic reorder, and safe deletion |
 | [`folders.md`](./folders.md) | Metadata-only folder/label definitions, bulk assignment, and independent SHA-256 revisions |
 | [`storage.md`](./storage.md) | `CatalogWriteCoordinator`, `OperationLock`, atomic temp-file publish, and `MirrorCoordinator` |
-| [`accounts.md`](./accounts.md) | Account parsing, profile-local Autofill staging, and Discord `/users/@me` token validation |
+| [`accounts.md`](./accounts.md) | Account parsing, profile-local Autofill staging, and Discord token validation, paced account sync and exports |
+| [`account-index.md`](./account-index.md) | Finding a profile by UID, email, phone or token, without network |
+| [`token-vault.md`](./token-vault.md) | The plain-text local copy of all tokens, grouped by label |
 | [`extensions.md`](./extensions.md) | Read-only master discovery, staged deployment, v2 global policy, and toolbar pinning |
 | [`runtime.md`](./runtime.md) | Self-managed Ungoogled Chromium install, update check, staging swap, and rollback |
 | [`launcher.md`](./launcher.md) | Command assembly, startup grace polling, and single-pass OS process inspection |

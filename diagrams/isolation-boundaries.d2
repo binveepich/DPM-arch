@@ -23,13 +23,17 @@ tier2: Ring 2 — Profile-Isolated Writable State {
   prefs_bak: tmp/backups/pin-* (Max 10)
 }
 
-tier3: Ring 3 — Profile-Local Credential Sink (Only Local Secret Surface) {
+tier3: Ring 3 — Plain-Text Secrets on Local Disk {
   autofill_cfg: Unpacked Extensions/discord-autofill-extension/config.js
+  token_vault: Local Token Vault (optional, tokens of ALL profiles, no passwords)
   export_file: Explicit User-Initiated Export (JSON/CSV/TXT)
 }
 
 tier3.autofill_cfg -> tier0.catalog: BLOCKED by _validate_field_names
 tier3.autofill_cfg -> tier0.dto_bridge: BLOCKED by _json_safe
 tier3.autofill_cfg -> tier0.jsonl_logs: BLOCKED by SessionLogManager regex/key redaction
+tier3.autofill_cfg -> tier3.token_vault: Tokens copied once the vault exists
+tier2.user_data -> tier3.token_vault: Tokens copied once the vault exists
+tier3.token_vault -> tier0.dto_bridge: Counts and folder locations
 tier1.ext_master -> tier2.staged_ext: One-way verified copy (no symlinks)
 tier0.catalog -> tier2.user_data: checked_path containment

@@ -8,7 +8,7 @@ workspace "Discord Profile Manager (DPM)" "Pure-architecture C4 model for DPM lo
         operator = person "Desktop Operator" "Local Windows 10/11 user managing isolated Discord Chromium profiles."
 
         github = softwareSystem "Upstream Chromium Release Service" "Allowlisted HTTPS release API and archive hosts for Ungoogled Chromium." "External"
-        discordApi = softwareSystem "Discord Identity API" "Single-endpoint HTTPS identity check (GET /api/v9/users/@me)." "External"
+        discordApi = softwareSystem "Discord Identity API" "Read-only HTTPS identity check." "External"
         proxyEndpoint = softwareSystem "Unauthenticated Proxy Endpoint" "Optional HTTP/HTTPS/SOCKS4/SOCKS5 relay without embedded credentials." "External"
 
         dpm = softwareSystem "Discord Profile Manager (DPM)" "Orchestrates isolated Chromium profiles, deterministic environments, extensions, and local metadata safely." {
@@ -24,7 +24,9 @@ workspace "Discord Profile Manager (DPM)" "Pure-architecture C4 model for DPM lo
             domainServices = container "Domain Services Layer" "Core profile, folder, account, extension, environment, proxy, launcher, runtime, and window policies." "Dependency-Injected Services" {
                 profileSvc = component "ProfileService" "CRUD, contiguous 1..N STT ordering, and optimistic base_revision reorder."
                 folderSvc = component "FolderService" "Metadata-only labels (max 50) with independent SHA-256 revision."
-                accountSvc = component "Account & Token Service" "Local Autofill staging and bounded concurrent /users/@me validation."
+                accountSvc = component "Account & Token Service" "Local Autofill staging and bounded token validation; paced account sync."
+                accountIndex = component "Account Index" "Finds a profile by UID, email, phone or token from local data; never returns tokens."
+                tokenVault = component "Token Vault" "Optional plain-text local copy of all tokens, grouped by label."
                 extSvc = component "ExtensionService" "Read-only source verification, staging, v2 policy, and toolbar pinning."
                 launcherSvc = component "Launcher & Process Inspector" "Command assembly, 1.5s grace poll, single-pass PID-to-root matching."
                 runtimeSvc = component "BrowserRuntimeService" "HTTPS allowlist download, SHA-256 check, staging extract, rollback slot."
@@ -47,7 +49,9 @@ workspace "Discord Profile Manager (DPM)" "Pure-architecture C4 model for DPM lo
         launcherSvc -> browserPool "Spawns, polls startup grace, inspects PIDs, posts WM_CLOSE"
         windowSvc -> browserPool "Tiles visible Chrome_WidgetWin HWNDs" "Win32"
         runtimeSvc -> github "Checks releases and downloads verified x64 zip" "HTTPS Allowlist"
-        accountSvc -> discordApi "Validates transient pasted user token" "HTTPS GET"
+        accountSvc -> discordApi "Validates pasted tokens and reads account details" "HTTPS"
+        tokenVault -> accountIndex "Reads tokens from"
+        tokenVault -> persistence "Writes plain-text files"
         domainServices -> proxyEndpoint "Checks optional proxy reachability" "TCP/HTTP/SOCKS"
         browserPool -> proxyEndpoint "Routes profile traffic when enabled" "--proxy-server"
     }

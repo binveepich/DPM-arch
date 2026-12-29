@@ -21,6 +21,8 @@ dpm: Discord Profile Manager {
     profiles: profiles.md (CRUD + STT)
     folders: folders.md (SHA-256 Rev)
     accounts: accounts.md (Token Check)
+    account_index: account-index.md (Search)
+    token_vault: token-vault.md (Plain Text)
     extensions: extensions.md (v2 Policy)
     launcher: launcher.md (1.5s Grace)
     env_proxy: environment & proxy
@@ -38,6 +40,7 @@ dpm: Discord Profile Manager {
   storage: Local NTFS Workspace {
     config: config/ (profiles, folders, extensions, runtime, ui)
     profile_roots: profiles/<id>/ (--user-data-dir)
+    vault: Token vault (plain text, optional)
     ext_master: extensions/ (Read-Only MV3)
     browser_slots: browser/ + browser.previous/
     session_logs: logs/sessions/ (Max 30)
@@ -47,7 +50,7 @@ dpm: Discord Profile Manager {
 external: External Boundaries {
   chromium: Isolated Chromium Trees (0..N)
   github: GitHub Releases (HTTPS Allowlist)
-  discord_api: Discord /users/@me (HTTPS)
+  discord_api: Discord identity API (HTTPS)
   proxy: Optional Unauth Proxy
 }
 
@@ -59,6 +62,8 @@ dpm.bridge.api -> dpm.domain: Domain calls
 dpm.domain -> dpm.safety.coord: Serialized writes
 dpm.safety.coord -> dpm.safety.os_lock
 dpm.safety.coord -> dpm.storage.config: Atomic replace
+dpm.domain.account_index -> dpm.storage.profile_roots: Read only
+dpm.domain.token_vault -> dpm.storage.vault: Plain-text tokens
 dpm.domain.extensions -> dpm.storage.ext_master: Read-only copy
 dpm.domain.extensions -> dpm.storage.profile_roots: Staged copy
 dpm.domain.runtime -> dpm.storage.browser_slots: Atomic swap
@@ -68,5 +73,5 @@ dpm.safety.log -> dpm.storage.session_logs
 dpm.domain.launcher -> external.chromium: Spawn + Grace Poll
 dpm.domain.windows -> external.chromium: WM_CLOSE + Tiling
 dpm.domain.runtime -> external.github: Verified Zip + SHA-256
-dpm.domain.accounts -> external.discord_api: Transient GET
+dpm.domain.accounts -> external.discord_api: Token check and account sync
 external.chromium -> external.proxy: --proxy-server (optional)

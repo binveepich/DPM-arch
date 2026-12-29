@@ -37,12 +37,28 @@ Table profile_record {
   }
 }
 
+Table discord_account {
+  profile_id varchar [pk, ref: - profile_record.profile_id, note: 'Stored inside the profile record']
+  uid varchar
+  username varchar
+  global_name varchar
+  email varchar
+  phone varchar
+  avatar varchar
+  verified boolean
+  mfa_enabled boolean
+  premium_type int
+  auth_status varchar [note: 'local | missing | valid | dead']
+  synced_at varchar [note: 'UTC ISO-8601 of the last answer from Discord']
+  source varchar
+}
+
 Table environment_config {
   profile_id varchar [pk, ref: - profile_record.profile_id]
   schema_version varchar [not null, default: 'product-environment-v1']
   mode varchar [not null]
   locale varchar
-  language_order varchar
+  language_order "varchar[]"
   timezone_iana varchar
   region varchar
   user_agent varchar
@@ -103,6 +119,14 @@ Table local_autofill_config {
   token_attempt_id varchar [note: 'Prevents repeated injection loops on rejected tokens']
 }
 
+Table token_vault_entry {
+  profile_id varchar [pk, ref: - profile_record.profile_id]
+  folder_id varchar [ref: > folder_definition.id, note: 'Null is the group without a label']
+  token_plain_text varchar [note: 'PLAIN TEXT on local disk; copied from the profile']
+
+  Note: 'Exists only after the vault is created. Written twice: once in the full list, once under its label.'
+}
+
 Table browser_runtime_state {
   runtime_id varchar [pk, note: 'config/browser_runtime.json + browser/dpm-runtime.json']
   auto_download boolean [not null, default: true]
@@ -138,6 +162,7 @@ Table session_log_entry {
 TableGroup application_catalog {
   profile_catalog
   profile_record
+  discord_account
   environment_config
   folder_definition
 }
@@ -152,6 +177,7 @@ TableGroup runtime_and_policy {
 
 TableGroup isolated_secret_boundary {
   local_autofill_config
+  token_vault_entry
 }
 
 TableGroup observability {

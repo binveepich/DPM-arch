@@ -11,9 +11,10 @@
 
 ## Security & Policy Constraints
 
+- **No SOCKS for Account Checks**: The built-in HTTP client supports HTTP and HTTPS proxies only, so account sync refuses profiles behind SOCKS.
 - **Unauthenticated Proxies Only**: Credentialed proxy strings and legacy `proxy_username`/`proxy_password` fields are rejected or stripped.
 - **Zero Catalog Credentials**: Schema validation blocks any key matching sensitive fragments inside `config/profiles.json`.
-- **Profile-Local Credential Sink**: Autofill credentials and pasted tokens reside solely in per-profile `Unpacked Extensions/discord-autofill-extension/config.js`.
+- **Local Places for Secrets**: Passwords and 2FA secrets are kept only in the per-profile `Unpacked Extensions/discord-autofill-extension/config.js`. Tokens may also be in the optional [local vault](../core/token-vault.md). Both are plain text. Exports are separate copies made by the user.
 - **Immutable Master Extensions**: Source extensions remain strictly read-only inputs; Chromium loads staged per-profile copies only.
 
 ## Compatibility Constraints

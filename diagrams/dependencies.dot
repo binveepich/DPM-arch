@@ -27,6 +27,8 @@ digraph DPMDependencies {
         FolderService;
         AccountService;
         TokenLogin;
+        AccountIndex;
+        TokenVault;
         ExtensionService;
         BrowserRuntimeService;
         ChromiumLauncher;
@@ -65,6 +67,14 @@ digraph DPMDependencies {
     ProductAPI -> ChromiumLauncher;
     ProductAPI -> WindowPlacement;
     ProductAPI -> SessionLogManager;
+
+    ProductAPI -> AccountIndex;
+    ProductAPI -> TokenVault;
+    ProductAPI -> TokenLogin;
+    TokenVault -> AccountIndex;
+    TokenVault -> FolderService;
+    TokenVault -> ProfileService;
+    TokenVault -> CheckedPath;
 
     AccountService -> TokenLogin;
     AccountService -> ExtensionService;
